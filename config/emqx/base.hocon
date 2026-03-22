@@ -1,0 +1,34 @@
+listeners.tcp.default.enable = false
+listeners.ws.default.enable = false
+listeners.wss.default.enable = false
+
+listeners.ssl.default {
+  bind = "0.0.0.0:8883"
+  max_connections = 1024000
+  ssl_options {
+    cacertfile = "/opt/emqx/certs/generated/ca/ca.crt"
+    certfile = "/opt/emqx/certs/generated/server/server.crt"
+    keyfile = "/opt/emqx/certs/generated/server/server.key"
+    verify = verify_peer
+    fail_if_no_peer_cert = true
+    versions = ["tlsv1.2", "tlsv1.3"]
+  }
+}
+
+mqtt {
+  max_packet_size = "1MB"
+  peer_cert_as_clientid = "cn"
+  peer_cert_as_username = "cn"
+}
+
+authorization {
+  deny_action = ignore
+  no_match = deny
+  sources = [
+    {
+      type = file
+      enable = true
+      path = "etc/acl.conf"
+    }
+  ]
+}
