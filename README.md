@@ -6,9 +6,28 @@ data_hub is the receiving side of the system. It runs:
 - InfluxDB as the telemetry database
 - a Python FastAPI service for enrollment, policy, ingest, and command dispatch
 
+## How The Current Design Works
+
+The current design uses two separate network services:
+
+1. the data_hub HTTP API
+2. the MQTT broker
+
+Home Assistant does not send telemetry through the HTTP API.
+The flow is:
+
+1. Home Assistant calls the Hub API URL.
+2. data_hub validates the enrollment token.
+3. data_hub returns MQTT broker connection details.
+4. Home Assistant connects directly to the MQTT broker.
+5. Telemetry, desired config, and commands all flow over MQTT.
+
+This means the current code does not use one public URL as a relay or tunnel.
+The API and MQTT broker must both be reachable from the Home Assistant instance.
+
 ## What Home Assistant Needs
 
-Home Assistant managed setup needs two things from data_hub:
+Home Assistant managed setup needs two inputs from the operator:
 
 - a Hub API URL
 - an enrollment token
@@ -21,6 +40,56 @@ Examples:
 - `https://hub.example.com`
 
 The enrollment token is created by the admin invite endpoint.
+
+## Important Environment Variables
+
+### Public values returned to Home Assistant
+
+These values are given back to Home Assistant during enrollment and must describe endpoints Home Assistant can actually reach.
+
+- `DATA_HUB_PUBLIC_API_URL`
+  - Public HTTP API URL for data_hub
+  - Example: `https://hub.example.com`
+- `DATA_HUB_MQTT_PUBLIC_HOST`
+  - Public MQTT broker hostname returned to Home Assistant
+  - Example: `mqtt.example.com`
+- `DATA_HUB_MQTT_PUBLIC_PORT`
+  - Public MQTT broker port returned to Home Assistant
+  - Example: `8883`
+
+### Internal-only values
+
+These are only used inside the data_hub deployment and should not be exposed publicly.
+
+- `DATA_HUB_MQTT_HOST`
+  - Internal hostname that data_hub itself uses to reach EMQX
+  - In Docker Compose this is usually `emqx`
+- `DATA_HUB_MQTT_PORT`
+  - Internal broker port used by data_hub itself
+- `DATA_HUB_EMQX_API_URL`
+  - Internal EMQX management API URL used by data_hub to create and rotate MQTT users
+  - In Docker Compose this is usually `http://emqx:18083/api/v5`
+  - This is not the public broker URL and should not be a public subdomain
+
+## What Must Be Reachable
+
+For the current architecture to work remotely:
+
+- Home Assistant must be able to reach the Hub API URL
+- Home Assistant must be able to reach the MQTT broker hostname and port returned by enrollment
+
+If both services are on the same machine, that is fine.
+You can still use two subdomains that point to the same public IP.
+
+Example:
+
+- `hub.example.com -> your machine public IP`
+- `mqtt.example.com -> your machine public IP`
+
+But the services still remain separate:
+
+- `hub.example.com` for the HTTP API
+- `mqtt.example.com:8883` for MQTT over TLS
 
 ## Local Or Tailscale Quick Start
 
@@ -121,15 +190,8 @@ If you skip that step, Home Assistant will reject the broker certificate.
 
 ## Public Settings Returned To Home Assistant
 
-The enrollment response tells Home Assistant which broker host and API URL to use.
-These come from:
-
-- `DATA_HUB_PUBLIC_API_URL`
-- `DATA_HUB_MQTT_PUBLIC_HOST`
-- `DATA_HUB_MQTT_PUBLIC_PORT`
-
-For local or Tailscale development, if those values are still the placeholders from `.env.example`, data_hub falls back to the host used in the incoming Hub API URL.
-That makes local testing simpler, but for a real deployment you should still set the public values explicitly.
+For local or Tailscale development, if these values are still the placeholders from `.env.example`, data_hub falls back to the host used in the incoming Hub API URL.
+That makes local testing simpler, but for a real deployment you should set them explicitly.
 
 ## Live Dev Insight
 
