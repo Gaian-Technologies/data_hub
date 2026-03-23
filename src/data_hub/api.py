@@ -39,6 +39,14 @@ def require_admin(
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail={"error": "invalid_admin_token"})
 
 
+def _request_public_base_url(request: Request) -> str:
+    forwarded_proto = request.headers.get("x-forwarded-proto")
+    forwarded_host = request.headers.get("x-forwarded-host")
+    if forwarded_proto and forwarded_host:
+        return f"{forwarded_proto}://{forwarded_host}".rstrip("/")
+    return str(request.base_url).rstrip("/")
+
+
 def build_router() -> APIRouter:
     router = APIRouter()
 
@@ -55,7 +63,10 @@ def build_router() -> APIRouter:
     async def enroll_site(body: EnrollmentRequest, request: Request) -> dict:
         runtime = get_runtime(request)
         try:
-            enrollment = await runtime.enroll_site(body)
+            enrollment = await runtime.enroll_site(
+                body,
+                request_base_url=_request_public_base_url(request),
+            )
         except InviteValidationError as err:
             raise HTTPException(status_code=400, detail={"error": str(err)}) from err
         except SiteRegistrationError as err:

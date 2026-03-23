@@ -1,89 +1,67 @@
 # data_hub
 
-data_hub is the central receiving side of the system. It runs:
+data_hub is the receiving side of the system. It runs:
 
-- EMQX as the MQTT 5 broker
-- InfluxDB as the telemetry store
-- a Python FastAPI service that manages invites, enrolls sites, provisions MQTT credentials in EMQX, ingests telemetry, writes to InfluxDB, publishes desired telemetry policy, and sends remote commands
+- EMQX as the Message Queuing Telemetry Transport (MQTT) broker
+- InfluxDB as the telemetry database
+- a Python FastAPI service for enrollment, policy, ingest, and command dispatch
 
-The broker, ingest path, and storage path are kept separate so the system stays maintainable as it grows.
+## What Home Assistant Needs
 
-## Architecture
+Home Assistant managed setup needs two things from data_hub:
 
-MQTT topics:
+- a Hub API URL
+- an enrollment token
 
-- <topic_prefix>/sites/<site_id>/telemetry
-- <topic_prefix>/sites/<site_id>/desired
-- <topic_prefix>/sites/<site_id>/reported
-- <topic_prefix>/sites/<site_id>/heartbeat
-- <topic_prefix>/sites/<site_id>/commands/request
-- <topic_prefix>/sites/<site_id>/commands/ack
+The Hub API URL is the base URL of the data_hub HTTP API that Home Assistant can reach.
+Examples:
 
-Default topic prefix: ha_telemetry/v1
+- `http://100.118.146.18:8000`
+- `http://192.168.1.50:8000`
+- `https://hub.example.com`
 
-Security model:
+The enrollment token is created by the admin invite endpoint.
 
-- MQTT over Transport Layer Security (TLS) only
-- server-authenticated TLS on the broker
-- unique per-site MQTT username and password credentials
-- EMQX built-in password authentication
-- EMQX access control list (ACL) rules limit each site to its own topic namespace
-- data_hub has its own service account and can access every site namespace
-- managed enrollment happens over HTTPS through the hub API
-- remote commands are off by default unless the site is allowed to receive commands and desired config enables them
+## Local Or Tailscale Quick Start
 
-Persistence model:
-
-- SQLite stores site registrations and invite metadata
-- a JSON state file stores retained desired policy and lightweight runtime state
-- InfluxDB stores telemetry time series
-
-## Quick Start
-
-1. Copy the environment file.
+1. Copy the example environment file.
 
     cp .env.example .env
 
-2. Edit .env.
+2. Generate development certificates before starting Docker Compose.
 
-Set strong values for at least these variables:
+If Home Assistant will connect to the broker by Tailscale IP, include that IP in the certificate subject alternative names.
+Example:
 
-- DATA_HUB_ADMIN_TOKEN
-- DATA_HUB_MQTT_PASSWORD
-- DATA_HUB_EMQX_API_PASSWORD
-- DATA_HUB_INFLUX_TOKEN
-- DOCKER_INFLUXDB_INIT_PASSWORD
-- DOCKER_INFLUXDB_INIT_ADMIN_TOKEN
-- EMQX_DASHBOARD__DEFAULT_PASSWORD
+    python3 scripts/generate_dev_certs.py 100.118.146.18
 
-3. Set the public endpoints used by Home Assistant clients.
+You can also include extra names:
 
-Important values:
+    python3 scripts/generate_dev_certs.py mqtt.example.com 100.118.146.18 my-tailnet-host
 
-- DATA_HUB_PUBLIC_API_URL
-- DATA_HUB_MQTT_PUBLIC_HOST
-- DATA_HUB_MQTT_PUBLIC_PORT
-
-4. For local development or self-hosted testing, generate development certificates before starting Docker Compose. This step is required because the example environment file points the broker and API client at those generated TLS files.
-
-    python3 scripts/generate_dev_certs.py mqtt.example.com
-
-This creates a certificate authority (CA) and a server certificate for EMQX. The certificate always includes subject alternative names (SANs) for localhost, emqx, and 127.0.0.1.
-
-5. Start the stack.
+3. Start the stack.
 
     docker compose up -d --build
 
-6. Verify the API.
+4. Verify the API.
 
     curl http://127.0.0.1:8000/health
 
-## Managed Enrollment
+Expected response:
 
-Issue an invite with the admin token:
+    {"status":"ok","mqtt_connected":true,"known_sites":0}
+
+## Create An Enrollment Token
+
+Use the admin token from `.env`.
+With the example file, that value is:
+
+- `replace-with-a-strong-admin-token`
+
+Create a token:
 
     curl -X POST http://127.0.0.1:8000/api/v1/admin/invites \
-      -H "Authorization: Bearer YOUR_ADMIN_TOKEN" \
+      -H "Authorization: Bearer replace-with-a-strong-admin-token" \
       -H "Content-Type: application/json" \
       -d '{
         "note": "first site",
@@ -91,94 +69,62 @@ Issue an invite with the admin token:
         "commands_allowed": false
       }'
 
-The response includes an invite_code. A Home Assistant user enters:
+The response includes `enrollment_token`.
+That is the exact value to paste into Home Assistant.
 
-- the hub URL
-- the invite code
-- the entities to publish
+## Managed Home Assistant Setup
 
-The integration exchanges the invite for:
+In the Home Assistant integration, use:
 
-- site_id
-- MQTT broker host and port
-- topic prefix
-- site-scoped MQTT credentials
+- Hub API URL: the real reachable data_hub API URL
+- Enrollment token: the `enrollment_token` returned by the invite API
 
-For managed or community use, the broker should present a publicly trusted TLS certificate so Home Assistant users do not need a custom CA file.
+Examples:
 
-## Admin API
+- Hub API URL: `http://100.118.146.18:8000`
+- Enrollment token: `F9A51E-C3BE1A-81A40F-D58A13`
 
-All admin endpoints require:
+### Important For Local Or Tailscale Development
 
-- Authorization: Bearer <DATA_HUB_ADMIN_TOKEN>
+Managed setup validates the MQTT broker connection immediately after enrollment.
+For local development with the generated private certificate authority (CA), do both of these:
 
-Important endpoints:
+1. Copy `certs/generated/ca/ca.crt` into your Home Assistant config directory.
+2. Enter that path in the optional custom CA certificate field in the managed setup form.
 
-- POST /api/v1/admin/invites
-- GET /api/v1/sites
-- PUT /api/v1/sites/{site_id}/desired
-- POST /api/v1/sites/{site_id}/commands
-- POST /api/v1/sites/{site_id}/credentials/rotate
-- DELETE /api/v1/sites/{site_id}
-- GET /api/v1/events/stream
+If you skip that step, Home Assistant will reject the broker certificate.
 
-Public enrollment endpoint:
+## Public Settings Returned To Home Assistant
 
-- POST /api/v1/enrollment
+The enrollment response tells Home Assistant which broker host and API URL to use.
+These come from:
 
-## Desired Config And Commands
+- `DATA_HUB_PUBLIC_API_URL`
+- `DATA_HUB_MQTT_PUBLIC_HOST`
+- `DATA_HUB_MQTT_PUBLIC_PORT`
 
-Desired config controls:
+For local or Tailscale development, if those values are still the placeholders from `.env.example`, data_hub falls back to the host you used in the incoming Hub API URL.
+That makes local testing simpler, but for a real deployment you should still set the public values explicitly.
 
-- whether telemetry is enabled
-- whether commands are enabled for the site
-- telemetry interval
-- heartbeat interval
+## Useful Endpoints
 
-A command is accepted only when all of the following are true:
+Admin endpoints:
 
-- the site was enrolled with commands_allowed = true
-- the desired config for the site has commands_enabled = true
-- the Home Assistant integration has that entity in both the telemetry list and command-enabled list
-- the requested service is in the integration allow-list
+- `POST /api/v1/admin/invites`
+- `GET /api/v1/sites`
+- `PUT /api/v1/sites/{site_id}/desired`
+- `POST /api/v1/sites/{site_id}/commands`
+- `POST /api/v1/sites/{site_id}/credentials/rotate`
+- `DELETE /api/v1/sites/{site_id}`
+- `GET /api/v1/events/stream`
 
-## InfluxDB Storage Model
+Public endpoint:
 
-Telemetry is written to the measurement named ha_entity_state.
+- `POST /api/v1/enrollment`
 
-Tags:
+## Notes
 
-- site_id
-- entity_id
-- domain
-
-Fields:
-
-- state_text
-- state_numeric when the entity state parses as a number
-- available
-- attributes_json
-- friendly_name
-- unit_of_measurement
-- device_class
-- state_class
-- config_version
-- interval_seconds
-
-## Operational Notes
-
-- Keep port 8883 open publicly only when needed.
-- Keep 18083, 8086, and 8000 local-only unless they are behind a proper reverse proxy and authentication layer.
-- Managed Home Assistant onboarding assumes a publicly trusted TLS certificate on the hub.
-- For local development with a private CA, use the integration advanced setup path and provide the CA file manually.
-- The current site registry uses SQLite. If the service grows substantially, that registry can move to Postgres without changing the Home Assistant setup experience.
-
-## Files Of Interest
-
-- docker-compose.yml: local deployment
-- config/emqx/base.hocon: broker TLS and password-auth setup
-- config/emqx/acl.conf: topic authorization
-- src/data_hub/runtime.py: invite, enrollment, rotation, revoke, and policy orchestration
-- src/data_hub/mqtt_service.py: broker-facing ingest and control path
-- src/data_hub/site_registry.py: site and invite persistence
-- src/data_hub/api.py: enrollment and admin API
+- Port `8000` must be reachable from Home Assistant.
+- Port `8883` must be reachable from Home Assistant.
+- The broker certificate must match the host or IP that Home Assistant uses.
+- For public production use, replace the example values in `.env` and use a publicly trusted TLS certificate.

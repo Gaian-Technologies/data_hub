@@ -2,6 +2,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import os
+from urllib.parse import urlparse
+
+DEFAULT_PUBLIC_API_URL = "https://hub.example.com"
+DEFAULT_PUBLIC_MQTT_HOST = "mqtt.example.com"
 
 
 def _get_required(name: str) -> str:
@@ -58,11 +62,11 @@ class Settings:
         return cls(
             bind_host=os.getenv("DATA_HUB_BIND_HOST", "0.0.0.0"),
             bind_port=_get_int("DATA_HUB_BIND_PORT", 8000),
-            public_api_url=os.getenv("DATA_HUB_PUBLIC_API_URL", "https://hub.example.com").rstrip("/"),
+            public_api_url=os.getenv("DATA_HUB_PUBLIC_API_URL", DEFAULT_PUBLIC_API_URL).rstrip("/"),
             admin_token=_get_required("DATA_HUB_ADMIN_TOKEN"),
             mqtt_host=mqtt_host,
             mqtt_port=mqtt_port,
-            mqtt_public_host=os.getenv("DATA_HUB_MQTT_PUBLIC_HOST", mqtt_host),
+            mqtt_public_host=os.getenv("DATA_HUB_MQTT_PUBLIC_HOST", DEFAULT_PUBLIC_MQTT_HOST).strip(),
             mqtt_public_port=_get_int("DATA_HUB_MQTT_PUBLIC_PORT", mqtt_port),
             mqtt_transport=os.getenv("DATA_HUB_MQTT_TRANSPORT", "tcp"),
             mqtt_topic_prefix=os.getenv("DATA_HUB_MQTT_TOPIC_PREFIX", "ha_telemetry/v1").strip("/"),
@@ -88,3 +92,19 @@ class Settings:
             influx_bucket=os.getenv("DATA_HUB_INFLUX_BUCKET", "telemetry"),
             influx_token=_get_required("DATA_HUB_INFLUX_TOKEN"),
         )
+
+    def resolve_public_api_url(self, request_base_url: str | None = None) -> str:
+        if self.public_api_url != DEFAULT_PUBLIC_API_URL:
+            return self.public_api_url
+        if request_base_url:
+            return request_base_url.rstrip("/")
+        return self.public_api_url
+
+    def resolve_public_mqtt_host(self, request_base_url: str | None = None) -> str:
+        if self.mqtt_public_host != DEFAULT_PUBLIC_MQTT_HOST:
+            return self.mqtt_public_host
+        if request_base_url:
+            parsed = urlparse(request_base_url)
+            if parsed.hostname:
+                return parsed.hostname
+        return self.mqtt_public_host

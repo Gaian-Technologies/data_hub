@@ -42,7 +42,7 @@ class SiteRegistry:
         )
         payload = InviteIssueResponse(
             invite_id=invite_id,
-            invite_code=invite_code,
+            enrollment_token=invite_code,
             note=request.note.strip(),
             max_uses=request.max_uses,
             used_count=0,
@@ -58,8 +58,8 @@ class SiteRegistry:
 
         return payload
 
-    async def get_invite_for_enrollment(self, invite_code: str) -> InviteRecord:
-        invite_hash = hash_secret(invite_code.strip())
+    async def get_invite_for_enrollment(self, enrollment_token: str) -> InviteRecord:
+        invite_hash = hash_secret(enrollment_token.strip())
 
         async with self._lock:
             payload = await asyncio.to_thread(self._fetch_invite_by_hash, invite_hash)
@@ -199,7 +199,7 @@ class SiteRegistry:
                 """,
                 (
                     invite.invite_id,
-                    hash_secret(invite.invite_code),
+                    hash_secret(invite.enrollment_token),
                     invite.note,
                     invite.max_uses,
                     invite.used_count,

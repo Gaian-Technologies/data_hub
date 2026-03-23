@@ -53,8 +53,13 @@ class HubRuntime:
     async def issue_invite(self, request: InviteCreateRequest) -> InviteIssueResponse:
         return await self.site_registry.create_invite(request)
 
-    async def enroll_site(self, request: EnrollmentRequest) -> EnrollmentResponse:
-        invite = await self.site_registry.get_invite_for_enrollment(request.invite_code)
+    async def enroll_site(
+        self,
+        request: EnrollmentRequest,
+        *,
+        request_base_url: str | None = None,
+    ) -> EnrollmentResponse:
+        invite = await self.site_registry.get_invite_for_enrollment(request.enrollment_token)
         requested_site_id = normalize_site_id(request.site_id) if request.site_id else None
         existing_site = await self.site_registry.get_site(requested_site_id) if requested_site_id else None
 
@@ -74,6 +79,7 @@ class HubRuntime:
                 mqtt_username=existing_site.mqtt_username,
                 mqtt_password=password,
                 commands_allowed=existing_site.commands_allowed,
+                request_base_url=request_base_url,
             )
 
         site_id = requested_site_id or await self._generate_unique_site_id()
@@ -104,6 +110,7 @@ class HubRuntime:
             mqtt_username=site.mqtt_username,
             mqtt_password=password,
             commands_allowed=site.commands_allowed,
+            request_base_url=request_base_url,
         )
 
     async def rotate_site_credentials(self, site_id: str) -> SiteCredentialRotationResponse:
@@ -173,15 +180,16 @@ class HubRuntime:
         mqtt_username: str,
         mqtt_password: str,
         commands_allowed: bool,
+        request_base_url: str | None,
     ) -> EnrollmentResponse:
         return EnrollmentResponse(
             site_id=site_id,
-            mqtt_host=self.settings.mqtt_public_host,
+            mqtt_host=self.settings.resolve_public_mqtt_host(request_base_url),
             mqtt_port=self.settings.mqtt_public_port,
             mqtt_transport=self.settings.mqtt_transport,
             mqtt_topic_prefix=self.settings.mqtt_topic_prefix,
             mqtt_username=mqtt_username,
             mqtt_password=mqtt_password,
-            hub_url=self.settings.public_api_url,
+            hub_url=self.settings.resolve_public_api_url(request_base_url),
             commands_allowed=commands_allowed,
         )

@@ -1,17 +1,47 @@
 from __future__ import annotations
 
 import argparse
+import ipaddress
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 
 
+ALWAYS_INCLUDED_DNS = ["localhost", "emqx"]
+ALWAYS_INCLUDED_IPS = ["127.0.0.1"]
+
+
 def run(command: list[str]) -> None:
     subprocess.run(command, check=True)
 
 
-def write_server_config(path: Path, server_name: str, extra_dns: list[str]) -> None:
+def _split_subject_alt_names(primary_name: str, extra_names: list[str]) -> tuple[list[str], list[str]]:
+    dns_names: list[str] = []
+    ip_names: list[str] = []
+
+    for name in [primary_name, *extra_names]:
+        try:
+            ipaddress.ip_address(name)
+        except ValueError:
+            if name not in dns_names:
+                dns_names.append(name)
+        else:
+            if name not in ip_names:
+                ip_names.append(name)
+
+    for dns_name in ALWAYS_INCLUDED_DNS:
+        if dns_name not in dns_names:
+            dns_names.append(dns_name)
+    for ip_name in ALWAYS_INCLUDED_IPS:
+        if ip_name not in ip_names:
+            ip_names.append(ip_name)
+
+    return dns_names, ip_names
+
+
+def write_server_config(path: Path, primary_name: str, extra_names: list[str]) -> tuple[list[str], list[str]]:
+    dns_names, ip_names = _split_subject_alt_names(primary_name, extra_names)
     lines = [
         "[ req ]",
         "default_bits = 4096",
@@ -21,27 +51,35 @@ def write_server_config(path: Path, server_name: str, extra_dns: list[str]) -> N
         "req_extensions = req_ext",
         "",
         "[ dn ]",
-        f"CN = {server_name}",
+        f"CN = {primary_name}",
         "",
         "[ req_ext ]",
         "subjectAltName = @alt_names",
         "extendedKeyUsage = serverAuth",
         "",
         "[ alt_names ]",
-        f"DNS.1 = {server_name}",
-        "DNS.2 = localhost",
-        "DNS.3 = emqx",
     ]
-    for index, dns_name in enumerate(extra_dns, start=4):
+    for index, dns_name in enumerate(dns_names, start=1):
         lines.append(f"DNS.{index} = {dns_name}")
-    lines.append("IP.1 = 127.0.0.1")
+    for index, ip_name in enumerate(ip_names, start=1):
+        lines.append(f"IP.{index} = {ip_name}")
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return dns_names, ip_names
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Generate development TLS material for data_hub and EMQX")
-    parser.add_argument("server_name", nargs="?", default="localhost", help="Primary DNS name for the server certificate")
-    parser.add_argument("extra_dns", nargs="*", help="Additional DNS SANs for the server certificate")
+    parser.add_argument(
+        "server_name",
+        nargs="?",
+        default="localhost",
+        help="Primary DNS name or IP address for the server certificate",
+    )
+    parser.add_argument(
+        "extra_names",
+        nargs="*",
+        help="Additional DNS names or IP addresses to include as subject alternative names",
+    )
     args = parser.parse_args()
 
     root_dir = Path(__file__).resolve().parents[1]
@@ -82,7 +120,7 @@ def main() -> None:
 
     with tempfile.TemporaryDirectory() as temp_dir:
         server_config = Path(temp_dir) / "server.cnf"
-        write_server_config(server_config, args.server_name, args.extra_dns)
+        dns_names, ip_names = write_server_config(server_config, args.server_name, args.extra_names)
 
         run(["openssl", "genrsa", "-out", str(server_key), "4096"])
         run(
@@ -129,12 +167,15 @@ def main() -> None:
         ca_serial.unlink()
 
     print(f"Generated certificates in {out_dir}")
-    print(f"Server certificate primary DNS name: {args.server_name}")
-    print("Always included SANs: localhost, emqx, 127.0.0.1")
-    if args.extra_dns:
-        print("Additional SANs:")
-        for dns_name in args.extra_dns:
+    print(f"Server certificate common name: {args.server_name}")
+    if dns_names:
+        print("DNS SANs:")
+        for dns_name in dns_names:
             print(f"  - {dns_name}")
+    if ip_names:
+        print("IP SANs:")
+        for ip_name in ip_names:
+            print(f"  - {ip_name}")
 
 
 if __name__ == "__main__":

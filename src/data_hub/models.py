@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
 from .protocol import (
     COMMAND_ACK_SCHEMA,
@@ -201,13 +201,13 @@ class InviteCreateRequest(BaseModel):
 
 
 class InviteIssueResponse(InviteRecord):
-    invite_code: str
+    enrollment_token: str
 
 
 class EnrollmentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    invite_code: str
+    enrollment_token: str = Field(validation_alias=AliasChoices("enrollment_token", "invite_code"))
     site_id: str | None = None
 
 
