@@ -25,6 +25,9 @@ The flow is:
 This means the current code does not use one public URL as a relay or tunnel.
 The API and MQTT broker must both be reachable from the Home Assistant instance.
 
+For a hardened public self-hosted deployment on public subdomains, see
+[`docs/public-self-hosted-deployment.md`](/ssd2/Gaian/Workspace/data_hub/docs/public-self-hosted-deployment.md).
+
 ## What Home Assistant Needs
 
 Home Assistant managed setup needs two inputs from the operator:
@@ -64,6 +67,7 @@ These are only used inside the data_hub deployment and should not be exposed pub
 - `DATA_HUB_MQTT_HOST`
   - Internal hostname that data_hub itself uses to reach EMQX
   - In Docker Compose this is usually `emqx`
+  - For a public TLS broker certificate, set this to the same hostname as the broker certificate and make sure that name also resolves from inside the Docker network
 - `DATA_HUB_MQTT_PORT`
   - Internal broker port used by data_hub itself
 - `DATA_HUB_EMQX_API_URL`
@@ -227,8 +231,8 @@ Public endpoint:
 
 ## Notes
 
-- Port `8000` must be reachable from Home Assistant.
-- Port `8883` must be reachable from Home Assistant.
+- The configured Hub API URL must be reachable from Home Assistant.
+- The configured MQTT broker host and port returned by enrollment must be reachable from Home Assistant.
 - The broker certificate must match the host or IP that Home Assistant uses.
 - If Home Assistant reports `Timed out waiting for the hub to respond` and no enrollment request appears in `data_hub` logs, the problem is network reachability from Home Assistant to the Hub API URL.
-- For public production use, replace the example values in `.env` and use a publicly trusted TLS certificate.
+- For public production use, replace the example values in `.env`, use publicly trusted TLS certificates, and follow [`docs/public-self-hosted-deployment.md`](/ssd2/Gaian/Workspace/data_hub/docs/public-self-hosted-deployment.md).

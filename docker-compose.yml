@@ -4,6 +4,10 @@ services:
     restart: unless-stopped
     env_file:
       - .env
+    networks:
+      default:
+        aliases:
+          - "${DATA_HUB_MQTT_PUBLIC_HOST}"
     ports:
       - "8883:8883"
       - "127.0.0.1:18083:18083"
