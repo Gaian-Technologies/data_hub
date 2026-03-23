@@ -2,12 +2,11 @@ services:
   emqx:
     image: emqx/emqx:5.8
     restart: unless-stopped
+    env_file:
+      - .env
     ports:
       - "8883:8883"
       - "127.0.0.1:18083:18083"
-    environment:
-      EMQX_DASHBOARD__DEFAULT_USERNAME: ${EMQX_DASHBOARD_USER}
-      EMQX_DASHBOARD__DEFAULT_PASSWORD: ${EMQX_DASHBOARD_PASSWORD}
     volumes:
       - ./config/emqx/base.hocon:/opt/emqx/etc/base.hocon:ro
       - ./config/emqx/acl.conf:/opt/emqx/etc/acl.conf:ro
@@ -17,15 +16,10 @@ services:
   influxdb:
     image: influxdb:2.7
     restart: unless-stopped
+    env_file:
+      - .env
     ports:
       - "127.0.0.1:8086:8086"
-    environment:
-      DOCKER_INFLUXDB_INIT_MODE: setup
-      DOCKER_INFLUXDB_INIT_USERNAME: ${INFLUXDB_ADMIN_USER}
-      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUXDB_ADMIN_PASSWORD}
-      DOCKER_INFLUXDB_INIT_ORG: ${INFLUXDB_ORG}
-      DOCKER_INFLUXDB_INIT_BUCKET: ${INFLUXDB_BUCKET}
-      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUXDB_ADMIN_TOKEN}
     volumes:
       - ./var/influxdb:/var/lib/influxdb2
 

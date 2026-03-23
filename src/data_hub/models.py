@@ -46,6 +46,7 @@ class DesiredConfig(BaseModel):
     site_id: str
     config_version: int
     enabled: bool
+    commands_enabled: bool = False
     telemetry_interval_seconds: int
     heartbeat_interval_seconds: int
     updated_at: datetime
@@ -62,6 +63,7 @@ class DesiredConfigPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     enabled: bool | None = None
+    commands_enabled: bool | None = None
     telemetry_interval_seconds: int | None = None
     heartbeat_interval_seconds: int | None = None
 
@@ -82,6 +84,7 @@ class ReportedState(BaseModel):
     selected_entities: list[str]
     command_entities: list[str]
     telemetry_enabled: bool
+    commands_enabled: bool
     telemetry_interval_seconds: int
     heartbeat_interval_seconds: int
     applied_config_version: int
@@ -155,6 +158,82 @@ class EventEnvelope(BaseModel):
     payload: dict[str, Any]
 
 
+class SiteRegistration(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    site_id: str
+    mqtt_username: str
+    commands_allowed: bool = False
+    created_at: datetime
+    updated_at: datetime
+    revoked_at: datetime | None = None
+    invite_id: str | None = None
+
+
+class InviteRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    invite_id: str
+    note: str = ""
+    max_uses: int | None = None
+    used_count: int = 0
+    commands_allowed: bool = False
+    created_at: datetime
+    expires_at: datetime | None = None
+    revoked_at: datetime | None = None
+    last_used_at: datetime | None = None
+
+
+class InviteCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    note: str = ""
+    max_uses: int | None = 1
+    expires_in_hours: int | None = 168
+    commands_allowed: bool = False
+
+    @field_validator("max_uses", "expires_in_hours")
+    @classmethod
+    def validate_optional_positive_int(cls, value: int | None) -> int | None:
+        if value is not None and value < 1:
+            raise ValueError("value must be at least 1")
+        return value
+
+
+class InviteIssueResponse(InviteRecord):
+    invite_code: str
+
+
+class EnrollmentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    invite_code: str
+    site_id: str | None = None
+
+
+class EnrollmentResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    site_id: str
+    mqtt_host: str
+    mqtt_port: int
+    mqtt_transport: Literal["tcp", "websockets"] = "tcp"
+    mqtt_topic_prefix: str
+    mqtt_username: str
+    mqtt_password: str
+    hub_url: str
+    commands_allowed: bool = False
+
+
+class SiteCredentialRotationResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    site_id: str
+    mqtt_username: str
+    mqtt_password: str
+    rotated_at: datetime
+
+
 class SiteRuntimeState(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -171,6 +250,7 @@ class SiteStatus(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     site_id: str
+    registration: SiteRegistration | None = None
     desired: DesiredConfig | None = None
     runtime: SiteRuntimeState | None = None
 

@@ -4,12 +4,13 @@ build-backend = "hatchling.build"
 
 [project]
 name = "data-hub"
-version = "0.1.0"
+version = "0.2.0"
 description = "Central telemetry ingest service for Home Assistant telemetry over MQTT."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
   "fastapi>=0.115.0,<1.0.0",
+  "httpx>=0.28.0,<1.0.0",
   "influxdb-client>=1.46.0,<2.0.0",
   "paho-mqtt>=2.1.0,<3.0.0",
   "pydantic>=2.9.0,<3.0.0",

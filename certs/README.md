@@ -2,29 +2,25 @@
 
 This directory intentionally keeps generated certificates out of git.
 
-Use `../scripts/generate-dev-certs.sh` to create a local development CA, an EMQX
-server certificate, and client certificates for `data_hub` plus one or more
-Home Assistant site IDs.
+For managed or community use, the hub should expose EMQX with a publicly trusted
+server certificate so Home Assistant users do not need custom CA files.
+
+For local development and self-hosted testing, use this command:
+
+    python3 ../scripts/generate_dev_certs.py mqtt.example.com
 
 The generated layout is:
 
-```text
-certs/generated/
-  ca/
-    ca.crt
-    ca.key
-  server/
-    server.crt
-    server.key
-  clients/
-    data_hub/
-      client.crt
-      client.key
-    <site_id>/
-      client.crt
-      client.key
-```
+    certs/generated/
+      ca/
+        ca.crt
+        ca.key
+      server/
+        server.crt
+        server.key
+
+The generated server certificate always includes SANs for localhost, emqx, and
+127.0.0.1, plus the primary DNS name you pass on the command line.
 
 For production, replace the generated material with certificates issued by your
-real internal or public PKI and keep the client certificate CN equal to the
-site ID configured in Home Assistant.
+real public or internal PKI.

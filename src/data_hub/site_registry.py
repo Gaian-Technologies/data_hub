@@ -1,0 +1,339 @@
+from __future__ import annotations
+
+import asyncio
+from datetime import timedelta
+import sqlite3
+from pathlib import Path
+
+from .config import Settings
+from .models import InviteCreateRequest, InviteIssueResponse, InviteRecord, SiteRegistration
+from .protocol import utcnow
+from .security import generate_invite_code, hash_secret, normalize_site_id
+
+
+class InviteValidationError(Exception):
+    """Raised when an invite code is invalid or cannot be used."""
+
+
+class SiteRegistrationError(Exception):
+    """Raised when a site registration operation fails."""
+
+
+class SiteNotFoundError(Exception):
+    """Raised when a site cannot be found."""
+
+
+class SiteRegistry:
+    def __init__(self, settings: Settings) -> None:
+        self._db_path = Path(settings.registry_db_file)
+        self._lock = asyncio.Lock()
+
+    async def start(self) -> None:
+        await asyncio.to_thread(self._initialize)
+
+    async def create_invite(self, request: InviteCreateRequest) -> InviteIssueResponse:
+        invite_code = generate_invite_code()
+        invite_id = hash_secret(f"{invite_code}:{utcnow().isoformat()}")[:24]
+        created_at = utcnow()
+        expires_at = (
+            created_at + timedelta(hours=request.expires_in_hours)
+            if request.expires_in_hours is not None
+            else None
+        )
+        payload = InviteIssueResponse(
+            invite_id=invite_id,
+            invite_code=invite_code,
+            note=request.note.strip(),
+            max_uses=request.max_uses,
+            used_count=0,
+            commands_allowed=request.commands_allowed,
+            created_at=created_at,
+            expires_at=expires_at,
+            revoked_at=None,
+            last_used_at=None,
+        )
+
+        async with self._lock:
+            await asyncio.to_thread(self._insert_invite, payload)
+
+        return payload
+
+    async def get_invite_for_enrollment(self, invite_code: str) -> InviteRecord:
+        invite_hash = hash_secret(invite_code.strip())
+
+        async with self._lock:
+            payload = await asyncio.to_thread(self._fetch_invite_by_hash, invite_hash)
+
+        if payload is None:
+            raise InviteValidationError("invalid_invite")
+
+        invite = InviteRecord.model_validate(payload)
+        if invite.revoked_at is not None:
+            raise InviteValidationError("invite_revoked")
+        if invite.expires_at is not None and invite.expires_at <= utcnow():
+            raise InviteValidationError("invite_expired")
+        if invite.max_uses is not None and invite.used_count >= invite.max_uses:
+            raise InviteValidationError("invite_exhausted")
+        return invite
+
+    async def mark_invite_used(self, invite_id: str) -> None:
+        async with self._lock:
+            await asyncio.to_thread(self._mark_invite_used_sync, invite_id, utcnow().isoformat())
+
+    async def create_site(
+        self,
+        *,
+        site_id: str,
+        mqtt_username: str,
+        commands_allowed: bool,
+        invite_id: str | None,
+    ) -> SiteRegistration:
+        normalized_site_id = normalize_site_id(site_id)
+        now = utcnow()
+        registration = SiteRegistration(
+            site_id=normalized_site_id,
+            mqtt_username=mqtt_username,
+            commands_allowed=commands_allowed,
+            created_at=now,
+            updated_at=now,
+            revoked_at=None,
+            invite_id=invite_id,
+        )
+
+        async with self._lock:
+            try:
+                await asyncio.to_thread(self._insert_site, registration)
+            except sqlite3.IntegrityError as err:
+                raise SiteRegistrationError("site_already_exists") from err
+
+        return registration
+
+    async def get_site(self, site_id: str) -> SiteRegistration | None:
+        normalized_site_id = normalize_site_id(site_id)
+        async with self._lock:
+            payload = await asyncio.to_thread(self._fetch_site, normalized_site_id)
+        if payload is None:
+            return None
+        return SiteRegistration.model_validate(payload)
+
+    async def require_site(self, site_id: str) -> SiteRegistration:
+        site = await self.get_site(site_id)
+        if site is None:
+            raise SiteNotFoundError(site_id)
+        if site.revoked_at is not None:
+            raise SiteRegistrationError("site_revoked")
+        return site
+
+    async def list_sites(self) -> list[SiteRegistration]:
+        async with self._lock:
+            rows = await asyncio.to_thread(self._list_sites_sync)
+        return [SiteRegistration.model_validate(row) for row in rows]
+
+    async def revoke_site(self, site_id: str) -> SiteRegistration:
+        site = await self.require_site(site_id)
+        revoked_at = utcnow()
+        async with self._lock:
+            await asyncio.to_thread(self._revoke_site_sync, site.site_id, revoked_at.isoformat())
+        return site.model_copy(update={"revoked_at": revoked_at, "updated_at": revoked_at})
+
+    async def touch_site(self, site_id: str) -> None:
+        updated_at = utcnow().isoformat()
+        async with self._lock:
+            await asyncio.to_thread(self._touch_site_sync, normalize_site_id(site_id), updated_at)
+
+    def _initialize(self) -> None:
+        self._db_path.parent.mkdir(parents=True, exist_ok=True)
+        with sqlite3.connect(self._db_path) as connection:
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS invites (
+                    invite_id TEXT PRIMARY KEY,
+                    token_hash TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    max_uses INTEGER,
+                    used_count INTEGER NOT NULL DEFAULT 0,
+                    commands_allowed INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL,
+                    expires_at TEXT,
+                    revoked_at TEXT,
+                    last_used_at TEXT
+                )
+                """
+            )
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS sites (
+                    site_id TEXT PRIMARY KEY,
+                    mqtt_username TEXT NOT NULL UNIQUE,
+                    commands_allowed INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    revoked_at TEXT,
+                    invite_id TEXT
+                )
+                """
+            )
+            connection.commit()
+
+    def _connect(self) -> sqlite3.Connection:
+        connection = sqlite3.connect(self._db_path)
+        connection.row_factory = sqlite3.Row
+        return connection
+
+    def _insert_invite(self, invite: InviteIssueResponse) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO invites (
+                    invite_id,
+                    token_hash,
+                    note,
+                    max_uses,
+                    used_count,
+                    commands_allowed,
+                    created_at,
+                    expires_at,
+                    revoked_at,
+                    last_used_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    invite.invite_id,
+                    hash_secret(invite.invite_code),
+                    invite.note,
+                    invite.max_uses,
+                    invite.used_count,
+                    int(invite.commands_allowed),
+                    invite.created_at.isoformat(),
+                    invite.expires_at.isoformat() if invite.expires_at else None,
+                    invite.revoked_at.isoformat() if invite.revoked_at else None,
+                    invite.last_used_at.isoformat() if invite.last_used_at else None,
+                ),
+            )
+            connection.commit()
+
+    def _fetch_invite_by_hash(self, invite_hash: str) -> dict | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                """
+                SELECT invite_id, note, max_uses, used_count, commands_allowed, created_at,
+                       expires_at, revoked_at, last_used_at
+                FROM invites
+                WHERE token_hash = ?
+                """,
+                (invite_hash,),
+            ).fetchone()
+        return self._row_to_invite(row)
+
+    def _mark_invite_used_sync(self, invite_id: str, used_at: str) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                UPDATE invites
+                SET used_count = used_count + 1, last_used_at = ?
+                WHERE invite_id = ?
+                """,
+                (used_at, invite_id),
+            )
+            connection.commit()
+
+    def _insert_site(self, registration: SiteRegistration) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO sites (
+                    site_id,
+                    mqtt_username,
+                    commands_allowed,
+                    created_at,
+                    updated_at,
+                    revoked_at,
+                    invite_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    registration.site_id,
+                    registration.mqtt_username,
+                    int(registration.commands_allowed),
+                    registration.created_at.isoformat(),
+                    registration.updated_at.isoformat(),
+                    registration.revoked_at.isoformat() if registration.revoked_at else None,
+                    registration.invite_id,
+                ),
+            )
+            connection.commit()
+
+    def _fetch_site(self, site_id: str) -> dict | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                """
+                SELECT site_id, mqtt_username, commands_allowed, created_at, updated_at, revoked_at, invite_id
+                FROM sites
+                WHERE site_id = ?
+                """,
+                (site_id,),
+            ).fetchone()
+        return self._row_to_site(row)
+
+    def _list_sites_sync(self) -> list[dict]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT site_id, mqtt_username, commands_allowed, created_at, updated_at, revoked_at, invite_id
+                FROM sites
+                ORDER BY created_at ASC
+                """
+            ).fetchall()
+        return [self._row_to_site(row) for row in rows if row is not None]
+
+    def _revoke_site_sync(self, site_id: str, revoked_at: str) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                UPDATE sites
+                SET revoked_at = ?, updated_at = ?
+                WHERE site_id = ?
+                """,
+                (revoked_at, revoked_at, site_id),
+            )
+            connection.commit()
+
+    def _touch_site_sync(self, site_id: str, updated_at: str) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                UPDATE sites
+                SET updated_at = ?
+                WHERE site_id = ?
+                """,
+                (updated_at, site_id),
+            )
+            connection.commit()
+
+    def _row_to_invite(self, row: sqlite3.Row | None) -> dict | None:
+        if row is None:
+            return None
+        return {
+            "invite_id": row["invite_id"],
+            "note": row["note"],
+            "max_uses": row["max_uses"],
+            "used_count": row["used_count"],
+            "commands_allowed": bool(row["commands_allowed"]),
+            "created_at": row["created_at"],
+            "expires_at": row["expires_at"],
+            "revoked_at": row["revoked_at"],
+            "last_used_at": row["last_used_at"],
+        }
+
+    def _row_to_site(self, row: sqlite3.Row | None) -> dict | None:
+        if row is None:
+            return None
+        return {
+            "site_id": row["site_id"],
+            "mqtt_username": row["mqtt_username"],
+            "commands_allowed": bool(row["commands_allowed"]),
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+            "revoked_at": row["revoked_at"],
+            "invite_id": row["invite_id"],
+        }

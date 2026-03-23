@@ -2,19 +2,41 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import AsyncIterator
+from typing import Annotated, AsyncIterator
 import uuid
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 
-from .models import CommandDispatchRequest, CommandRequest, DesiredConfigPatch, HealthResponse
+from .models import (
+    CommandDispatchRequest,
+    CommandRequest,
+    DesiredConfigPatch,
+    EnrollmentRequest,
+    HealthResponse,
+    InviteCreateRequest,
+)
 from .protocol import ALLOWED_COMMAND_SERVICES, utcnow
 from .runtime import HubRuntime
+from .site_registry import InviteValidationError, SiteNotFoundError, SiteRegistrationError
+
+
+AdminAuthorization = Annotated[str | None, Header(alias="Authorization", default=None)]
 
 
 def get_runtime(request: Request) -> HubRuntime:
     return request.app.state.runtime
+
+
+def require_admin(request: Request, authorization: AdminAuthorization) -> None:
+    runtime = get_runtime(request)
+    if authorization is None or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail={"error": "missing_admin_token"})
+
+    presented_token = authorization.removeprefix("Bearer ").strip()
+    if presented_token == runtime.settings.admin_token:
+        return
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail={"error": "invalid_admin_token"})
 
 
 def build_router() -> APIRouter:
@@ -26,23 +48,54 @@ def build_router() -> APIRouter:
         return HealthResponse(
             status="ok",
             mqtt_connected=runtime.mqtt_service.is_connected,
-            known_sites=await runtime.state_store.count_sites(),
+            known_sites=await runtime.known_site_count(),
         )
 
-    @router.get("/api/v1/sites")
-    async def list_sites(request: Request) -> list[dict]:
+    @router.post("/api/v1/enrollment")
+    async def enroll_site(body: EnrollmentRequest, request: Request) -> dict:
         runtime = get_runtime(request)
-        return [site.model_dump(mode="json") for site in await runtime.state_store.list_site_statuses()]
+        try:
+            enrollment = await runtime.enroll_site(body)
+        except InviteValidationError as err:
+            raise HTTPException(status_code=400, detail={"error": str(err)}) from err
+        except SiteRegistrationError as err:
+            raise HTTPException(status_code=400, detail={"error": str(err)}) from err
+        return enrollment.model_dump(mode="json")
+
+    @router.post("/api/v1/admin/invites")
+    async def create_invite(body: InviteCreateRequest, request: Request, _admin: None = Depends(require_admin)) -> dict:
+        runtime = get_runtime(request)
+        invite = await runtime.issue_invite(body)
+        return invite.model_dump(mode="json")
+
+    @router.get("/api/v1/sites")
+    async def list_sites(request: Request, _admin: None = Depends(require_admin)) -> list[dict]:
+        runtime = get_runtime(request)
+        return [site.model_dump(mode="json") for site in await runtime.list_site_statuses()]
 
     @router.put("/api/v1/sites/{site_id}/desired")
-    async def set_desired(site_id: str, patch: DesiredConfigPatch, request: Request) -> dict:
+    async def set_desired(
+        site_id: str,
+        patch: DesiredConfigPatch,
+        request: Request,
+        _admin: None = Depends(require_admin),
+    ) -> dict:
         runtime = get_runtime(request)
-        desired = await runtime.state_store.update_desired(site_id, patch)
-        await runtime.mqtt_service.publish_desired(desired)
+        try:
+            desired = await runtime.update_site_desired(site_id, patch)
+        except SiteNotFoundError as err:
+            raise HTTPException(status_code=404, detail={"error": "site_not_found"}) from err
+        except SiteRegistrationError as err:
+            raise HTTPException(status_code=400, detail={"error": str(err)}) from err
         return desired.model_dump(mode="json")
 
     @router.post("/api/v1/sites/{site_id}/commands")
-    async def send_command(site_id: str, body: CommandDispatchRequest, request: Request) -> dict:
+    async def send_command(
+        site_id: str,
+        body: CommandDispatchRequest,
+        request: Request,
+        _admin: None = Depends(require_admin),
+    ) -> dict:
         runtime = get_runtime(request)
 
         if body.service not in ALLOWED_COMMAND_SERVICES:
@@ -62,12 +115,48 @@ def build_router() -> APIRouter:
             service_data=body.service_data,
             issued_at=utcnow(),
         )
-        await runtime.mqtt_service.publish_command(command)
-        return command.model_dump(mode="json")
+        try:
+            dispatched = await runtime.dispatch_command(command)
+        except SiteNotFoundError as err:
+            raise HTTPException(status_code=404, detail={"error": "site_not_found"}) from err
+        except SiteRegistrationError as err:
+            raise HTTPException(status_code=400, detail={"error": str(err)}) from err
+        return dispatched.model_dump(mode="json")
+
+    @router.post("/api/v1/sites/{site_id}/credentials/rotate")
+    async def rotate_credentials(
+        site_id: str,
+        request: Request,
+        _admin: None = Depends(require_admin),
+    ) -> dict:
+        runtime = get_runtime(request)
+        try:
+            rotated = await runtime.rotate_site_credentials(site_id)
+        except SiteNotFoundError as err:
+            raise HTTPException(status_code=404, detail={"error": "site_not_found"}) from err
+        except SiteRegistrationError as err:
+            raise HTTPException(status_code=400, detail={"error": str(err)}) from err
+        return rotated.model_dump(mode="json")
+
+    @router.delete("/api/v1/sites/{site_id}")
+    async def revoke_site(site_id: str, request: Request, _admin: None = Depends(require_admin)) -> dict:
+        runtime = get_runtime(request)
+        try:
+            desired = await runtime.revoke_site(site_id)
+        except SiteNotFoundError as err:
+            raise HTTPException(status_code=404, detail={"error": "site_not_found"}) from err
+        except SiteRegistrationError as err:
+            raise HTTPException(status_code=400, detail={"error": str(err)}) from err
+        return desired.model_dump(mode="json")
 
     @router.get("/api/v1/protocol")
     async def get_protocol() -> dict:
         return {
+            "auth": {
+                "managed_enrollment_endpoint": "/api/v1/enrollment",
+                "manual_auth_mode": "mqtt_username_password_over_tls",
+                "admin_auth_mode": "bearer_token",
+            },
             "allowed_command_services": sorted(ALLOWED_COMMAND_SERVICES),
             "topic_prefix_shape": "<topic_prefix>/sites/<site_id>/<channel>",
             "channels": [
@@ -81,15 +170,16 @@ def build_router() -> APIRouter:
         }
 
     @router.get("/api/v1/events/stream")
-    async def event_stream(request: Request) -> StreamingResponse:
+    async def event_stream(request: Request, _admin: None = Depends(require_admin)) -> StreamingResponse:
         runtime = get_runtime(request)
 
         async def stream() -> AsyncIterator[str]:
             async with runtime.event_bus.subscribe() as queue:
                 snapshot = {
-                    "sites": [site.model_dump(mode="json") for site in await runtime.state_store.list_site_statuses()]
+                    "sites": [site.model_dump(mode="json") for site in await runtime.list_site_statuses()]
                 }
-                yield f"event: snapshot\ndata: {json.dumps(snapshot, sort_keys=True)}\n\n"
+                snapshot_payload = json.dumps(snapshot, sort_keys=True)
+                yield "event: snapshot\ndata: " + snapshot_payload + "\n\n"
 
                 while True:
                     if await request.is_disconnected():
@@ -101,10 +191,8 @@ def build_router() -> APIRouter:
                         yield ": keepalive\n\n"
                         continue
 
-                    yield (
-                        f"event: {event.event_type}\n"
-                        f"data: {json.dumps(event.model_dump(mode='json'), sort_keys=True)}\n\n"
-                    )
+                    event_payload = json.dumps(event.model_dump(mode="json"), sort_keys=True)
+                    yield "event: " + event.event_type + "\ndata: " + event_payload + "\n\n"
 
         return StreamingResponse(stream(), media_type="text/event-stream")
 

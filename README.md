@@ -1,160 +1,184 @@
 # data_hub
 
-`data_hub` is the central receiving side of the system. It runs:
+data_hub is the central receiving side of the system. It runs:
 
 - EMQX as the MQTT 5 broker
 - InfluxDB as the telemetry store
-- a Python FastAPI service that ingests telemetry, writes to InfluxDB, publishes desired telemetry rates, and sends remote commands
+- a Python FastAPI service that manages invites, enrolls sites, provisions MQTT credentials in EMQX, ingests telemetry, writes to InfluxDB, publishes desired telemetry policy, and sends remote commands
 
-The design is intentionally split into separate services so the broker, ingest path, and storage path can evolve independently.
+The broker, ingest path, and storage path are kept separate so the system stays maintainable as it grows.
 
 ## Architecture
 
-The MQTT contract is:
+MQTT topics:
 
-- `<topic_prefix>/sites/<site_id>/telemetry`
-- `<topic_prefix>/sites/<site_id>/desired`
-- `<topic_prefix>/sites/<site_id>/reported`
-- `<topic_prefix>/sites/<site_id>/heartbeat`
-- `<topic_prefix>/sites/<site_id>/commands/request`
-- `<topic_prefix>/sites/<site_id>/commands/ack`
+- <topic_prefix>/sites/<site_id>/telemetry
+- <topic_prefix>/sites/<site_id>/desired
+- <topic_prefix>/sites/<site_id>/reported
+- <topic_prefix>/sites/<site_id>/heartbeat
+- <topic_prefix>/sites/<site_id>/commands/request
+- <topic_prefix>/sites/<site_id>/commands/ack
 
-Default `topic_prefix`: `ha_telemetry/v1`
+Default topic prefix: ha_telemetry/v1
 
 Security model:
 
 - MQTT over TLS only
-- mutual TLS between every client and EMQX
-- the client certificate CN is used as the MQTT username and client ID
-- EMQX ACLs confine each Home Assistant instance to its own `site_id` namespace
-- `data_hub` is the only client allowed to access every site namespace
-- InfluxDB and the API bind to localhost by default in Compose
+- server-authenticated TLS on the broker
+- unique per-site MQTT username and password credentials
+- EMQX built-in password authentication
+- EMQX ACL rules limit each site to its own topic namespace
+- data_hub has its own service account and can access every site namespace
+- managed enrollment happens over HTTPS through the hub API
+- remote commands are off by default unless the site is allowed to receive commands and desired config enables them
+
+Persistence model:
+
+- SQLite stores site registrations and invite metadata
+- a JSON state file stores retained desired policy and lightweight runtime state
+- InfluxDB stores telemetry time series
 
 ## Quick Start
 
-1. Copy the environment file:
+1. Copy the environment file.
 
-```bash
-cp .env.example .env
-```
+    cp .env.example .env
 
-2. Edit `.env` and set strong values for:
+2. Edit .env.
 
-- `DATA_HUB_INFLUX_TOKEN`
-- `INFLUXDB_ADMIN_PASSWORD`
-- `INFLUXDB_ADMIN_TOKEN`
-- `EMQX_DASHBOARD_PASSWORD`
+Set strong values for at least these variables:
 
-3. Generate development certificates.
+- DATA_HUB_ADMIN_TOKEN
+- DATA_HUB_MQTT_PASSWORD
+- DATA_HUB_EMQX_API_PASSWORD
+- DATA_HUB_INFLUX_TOKEN
+- DOCKER_INFLUXDB_INIT_PASSWORD
+- DOCKER_INFLUXDB_INIT_ADMIN_TOKEN
+- EMQX_DASHBOARD__DEFAULT_PASSWORD
 
-The first argument is the broker DNS name or IP name expected by clients.
-The remaining arguments are client certificate CNs. Keep each Home Assistant
-certificate CN equal to the `site_id` you will configure in the integration.
+3. Set the public endpoints used by Home Assistant clients.
 
-```bash
-./scripts/generate-dev-certs.sh mqtt.example.com data_hub site_a site_b
-```
+Important values:
 
-4. Start the stack:
+- DATA_HUB_PUBLIC_API_URL
+- DATA_HUB_MQTT_PUBLIC_HOST
+- DATA_HUB_MQTT_PUBLIC_PORT
 
-```bash
-docker compose up -d --build
-```
+4. For local development or self-hosted testing with a private CA, generate development certificates.
 
-5. Verify the HTTP API:
+    python3 scripts/generate_dev_certs.py mqtt.example.com
 
-```bash
-curl http://127.0.0.1:8000/health
-```
+This creates a CA and a server certificate for EMQX. The certificate always includes SANs for localhost, emqx, and 127.0.0.1.
 
-6. Watch the live debug stream:
+5. Start the stack.
 
-```bash
-curl -N http://127.0.0.1:8000/api/v1/events/stream
-```
+    docker compose up -d --build
 
-## First Site Configuration
+6. Verify the API.
 
-When a new Home Assistant site first connects, `data_hub` auto-creates a retained
-desired config using the default intervals from `.env`.
+    curl http://127.0.0.1:8000/health
 
-You can override it at any time:
+## Managed Enrollment
 
-```bash
-curl -X PUT http://127.0.0.1:8000/api/v1/sites/site_a/desired \
-  -H 'Content-Type: application/json' \
-  -d '{
-    "enabled": true,
-    "telemetry_interval_seconds": 15,
-    "heartbeat_interval_seconds": 60
-  }'
-```
+Issue an invite with the admin token:
 
-That retained desired config becomes the control signal that the Home Assistant
-integration follows.
+    curl -X POST http://127.0.0.1:8000/api/v1/admin/invites \
+      -H "Authorization: Bearer YOUR_ADMIN_TOKEN" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "note": "first site",
+        "max_uses": 1,
+        "commands_allowed": false
+      }'
 
-## Remote Commands
+The response includes an invite_code. A Home Assistant user enters:
 
-`data_hub` can issue remote commands to command-enabled entities on a site. The
-Home Assistant integration only accepts commands for entities explicitly allow-listed
-during integration setup.
+- the hub URL
+- the invite code
+- the entities to publish
 
-Example: turn on an `input_boolean`:
+The integration exchanges the invite for:
 
-```bash
-curl -X POST http://127.0.0.1:8000/api/v1/sites/site_a/commands \
-  -H 'Content-Type: application/json' \
-  -d '{
-    "entity_id": "input_boolean.remote_test",
-    "service": "homeassistant.turn_on",
-    "service_data": {}
-  }'
-```
+- site_id
+- MQTT broker host and port
+- topic prefix
+- site-scoped MQTT credentials
 
-Command acknowledgements appear on the debug stream and on:
+For managed or community use, the broker should present a publicly trusted TLS certificate so Home Assistant users do not need a custom CA file.
 
-- `<topic_prefix>/sites/<site_id>/commands/ack`
+## Admin API
 
-The currently accepted remote services are exposed at:
+All admin endpoints require:
 
-- `GET /api/v1/protocol`
+- Authorization: Bearer <DATA_HUB_ADMIN_TOKEN>
+
+Important endpoints:
+
+- POST /api/v1/admin/invites
+- GET /api/v1/sites
+- PUT /api/v1/sites/{site_id}/desired
+- POST /api/v1/sites/{site_id}/commands
+- POST /api/v1/sites/{site_id}/credentials/rotate
+- DELETE /api/v1/sites/{site_id}
+- GET /api/v1/events/stream
+
+Public enrollment endpoint:
+
+- POST /api/v1/enrollment
+
+## Desired Config And Commands
+
+Desired config controls:
+
+- whether telemetry is enabled
+- whether commands are enabled for the site
+- telemetry interval
+- heartbeat interval
+
+A command is accepted only when all of the following are true:
+
+- the site was enrolled with commands_allowed = true
+- the desired config for the site has commands_enabled = true
+- the Home Assistant integration has that entity in both the telemetry list and command-enabled list
+- the requested service is in the integration allow-list
 
 ## InfluxDB Storage Model
 
-Telemetry is written to the `ha_entity_state` measurement.
+Telemetry is written to the measurement named ha_entity_state.
 
 Tags:
 
-- `site_id`
-- `entity_id`
-- `domain`
+- site_id
+- entity_id
+- domain
 
 Fields:
 
-- `state_text`
-- `state_numeric` when the entity state parses as a number
-- `available`
-- `attributes_json`
-- `friendly_name`
-- `unit_of_measurement`
-- `device_class`
-- `state_class`
-- `config_version`
-- `interval_seconds`
+- state_text
+- state_numeric when the entity state parses as a number
+- available
+- attributes_json
+- friendly_name
+- unit_of_measurement
+- device_class
+- state_class
+- config_version
+- interval_seconds
 
 ## Operational Notes
 
-- Keep port `8883` open to the internet only if needed and protect it with host firewall rules.
-- Keep `18083`, `8086`, and `8000` local-only unless you deliberately place them behind an authenticated reverse proxy.
-- Replace the generated development CA with a proper PKI before production use.
-- The ACL file currently assumes the default topic prefix `ha_telemetry/v1`. If you change the prefix, update `config/emqx/acl.conf` to match.
-- This stack is production-shaped but still a first pass. For very large fleets, keep EMQX as the MQTT edge and consider adding a downstream event bus behind `data_hub`.
+- Keep port 8883 open publicly only when needed.
+- Keep 18083, 8086, and 8000 local-only unless they are behind a proper reverse proxy and authentication layer.
+- Managed Home Assistant onboarding assumes a publicly trusted TLS certificate on the hub.
+- For local development with a private CA, use the integration advanced setup path and provide the CA file manually.
+- The current site registry uses SQLite. If the service grows substantially, that registry can move to Postgres without changing the Home Assistant setup experience.
 
 ## Files Of Interest
 
-- `docker-compose.yml`: local deployment
-- `config/emqx/base.hocon`: TLS listener setup
-- `config/emqx/acl.conf`: topic authorization
-- `src/data_hub/mqtt_service.py`: broker-facing ingest/control path
-- `src/data_hub/influx_writer.py`: InfluxDB writer
-- `src/data_hub/api.py`: control API and live debug stream
+- docker-compose.yml: local deployment
+- config/emqx/base.hocon: broker TLS and password-auth setup
+- config/emqx/acl.conf: topic authorization
+- src/data_hub/runtime.py: invite, enrollment, rotation, revoke, and policy orchestration
+- src/data_hub/mqtt_service.py: broker-facing ingest and control path
+- src/data_hub/site_registry.py: site and invite persistence
+- src/data_hub/api.py: enrollment and admin API

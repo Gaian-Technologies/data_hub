@@ -43,7 +43,12 @@ class StateStore:
         async with self._lock:
             return list(self._desired_configs.values())
 
-    async def ensure_default_desired(self, site_id: str) -> DesiredConfig | None:
+    async def ensure_default_desired(
+        self,
+        site_id: str,
+        *,
+        commands_enabled: bool = False,
+    ) -> DesiredConfig | None:
         async with self._lock:
             if site_id in self._desired_configs:
                 return None
@@ -52,6 +57,7 @@ class StateStore:
                 site_id=site_id,
                 config_version=1,
                 enabled=True,
+                commands_enabled=commands_enabled,
                 telemetry_interval_seconds=self._settings.default_telemetry_interval_seconds,
                 heartbeat_interval_seconds=self._settings.default_heartbeat_interval_seconds,
                 updated_at=utcnow(),
@@ -68,6 +74,7 @@ class StateStore:
                     site_id=site_id,
                     config_version=0,
                     enabled=True,
+                    commands_enabled=False,
                     telemetry_interval_seconds=self._settings.default_telemetry_interval_seconds,
                     heartbeat_interval_seconds=self._settings.default_heartbeat_interval_seconds,
                     updated_at=utcnow(),
@@ -84,6 +91,16 @@ class StateStore:
             self._desired_configs[site_id] = desired
             await self._save_locked()
             return desired
+
+    async def disable_site(self, site_id: str) -> DesiredConfig:
+        return await self.update_desired(
+            site_id,
+            DesiredConfigPatch(enabled=False, commands_enabled=False),
+        )
+
+    async def get_desired(self, site_id: str) -> DesiredConfig | None:
+        async with self._lock:
+            return self._desired_configs.get(site_id)
 
     async def record_reported(self, reported: ReportedState) -> None:
         async with self._lock:

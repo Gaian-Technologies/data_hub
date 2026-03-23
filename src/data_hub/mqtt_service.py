@@ -88,19 +88,23 @@ class MqttService:
         await asyncio.to_thread(self._publish_sync, topic, raw_payload, qos, retain)
 
     def _build_client(self) -> mqtt.Client:
+        transport = self._settings.mqtt_transport
+        if transport not in {"tcp", "websockets"}:
+            raise RuntimeError(f"Unsupported MQTT transport: {transport}")
+
         client = mqtt.Client(
             callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
             client_id=self._settings.mqtt_client_id,
             protocol=mqtt.MQTTv5,
+            transport=transport,
         )
         client.enable_logger(LOGGER)
-        client.tls_set(
-            ca_certs=self._settings.tls_ca_cert,
-            certfile=self._settings.tls_client_cert,
-            keyfile=self._settings.tls_client_key,
-            tls_version=ssl.PROTOCOL_TLS_CLIENT,
-        )
+        context = ssl.create_default_context()
+        if self._settings.mqtt_tls_ca_cert:
+            context.load_verify_locations(cafile=self._settings.mqtt_tls_ca_cert)
+        client.tls_set_context(context)
         client.tls_insecure_set(False)
+        client.username_pw_set(self._settings.mqtt_username, self._settings.mqtt_password)
         client.on_connect = self._on_connect
         client.on_disconnect = self._on_disconnect
         client.on_message = self._on_message
