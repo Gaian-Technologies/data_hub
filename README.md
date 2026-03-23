@@ -23,11 +23,11 @@ Default topic prefix: ha_telemetry/v1
 
 Security model:
 
-- MQTT over TLS only
+- MQTT over Transport Layer Security (TLS) only
 - server-authenticated TLS on the broker
 - unique per-site MQTT username and password credentials
 - EMQX built-in password authentication
-- EMQX ACL rules limit each site to its own topic namespace
+- EMQX access control list (ACL) rules limit each site to its own topic namespace
 - data_hub has its own service account and can access every site namespace
 - managed enrollment happens over HTTPS through the hub API
 - remote commands are off by default unless the site is allowed to receive commands and desired config enables them
@@ -64,11 +64,11 @@ Important values:
 - DATA_HUB_MQTT_PUBLIC_HOST
 - DATA_HUB_MQTT_PUBLIC_PORT
 
-4. For local development or self-hosted testing with a private CA, generate development certificates.
+4. For local development or self-hosted testing with a private certificate authority (CA), generate development certificates.
 
     python3 scripts/generate_dev_certs.py mqtt.example.com
 
-This creates a CA and a server certificate for EMQX. The certificate always includes SANs for localhost, emqx, and 127.0.0.1.
+This creates a CA and a server certificate for EMQX. The certificate always includes subject alternative names (SANs) for localhost, emqx, and 127.0.0.1.
 
 5. Start the stack.
 
