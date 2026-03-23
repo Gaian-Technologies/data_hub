@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import Annotated, AsyncIterator
+from typing import AsyncIterator
 import uuid
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
@@ -21,14 +21,14 @@ from .runtime import HubRuntime
 from .site_registry import InviteValidationError, SiteNotFoundError, SiteRegistrationError
 
 
-AdminAuthorization = Annotated[str | None, Header(alias="Authorization", default=None)]
-
-
 def get_runtime(request: Request) -> HubRuntime:
     return request.app.state.runtime
 
 
-def require_admin(request: Request, authorization: AdminAuthorization) -> None:
+def require_admin(
+    request: Request,
+    authorization: str | None = Header(default=None, alias="Authorization"),
+) -> None:
     runtime = get_runtime(request)
     if authorization is None or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail={"error": "missing_admin_token"})

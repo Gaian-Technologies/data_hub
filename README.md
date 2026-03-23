@@ -64,11 +64,11 @@ Important values:
 - DATA_HUB_MQTT_PUBLIC_HOST
 - DATA_HUB_MQTT_PUBLIC_PORT
 
-4. For local development or self-hosted testing with a private certificate authority (CA), generate development certificates.
+4. For local development or self-hosted testing, generate development certificates before starting Docker Compose. This step is required because the example environment file points the broker and API client at those generated TLS files.
 
     python3 scripts/generate_dev_certs.py mqtt.example.com
 
-This creates a CA and a server certificate for EMQX. The certificate always includes subject alternative names (SANs) for localhost, emqx, and 127.0.0.1.
+This creates a certificate authority (CA) and a server certificate for EMQX. The certificate always includes subject alternative names (SANs) for localhost, emqx, and 127.0.0.1.
 
 5. Start the stack.
 

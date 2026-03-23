@@ -11,7 +11,7 @@ services:
       - ./config/emqx/base.hocon:/opt/emqx/etc/base.hocon:ro
       - ./config/emqx/acl.conf:/opt/emqx/etc/acl.conf:ro
       - ./certs:/opt/emqx/certs:ro
-      - ./var/emqx:/opt/emqx/data
+      - emqx-data:/opt/emqx/data
 
   influxdb:
     image: influxdb:2.7
@@ -21,7 +21,7 @@ services:
     ports:
       - "127.0.0.1:8086:8086"
     volumes:
-      - ./var/influxdb:/var/lib/influxdb2
+      - influxdb-data:/var/lib/influxdb2
 
   data_hub:
     build:
@@ -36,4 +36,9 @@ services:
       - "127.0.0.1:8000:8000"
     volumes:
       - ./certs:/app/certs:ro
-      - ./var/data_hub:/app/data
+      - data-hub-data:/app/data
+
+volumes:
+  emqx-data:
+  influxdb-data:
+  data-hub-data:

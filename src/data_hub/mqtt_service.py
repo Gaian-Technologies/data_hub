@@ -151,7 +151,8 @@ class MqttService:
         reason_code: mqtt.ReasonCode,
         _properties: mqtt.Properties | None,
     ) -> None:
-        if int(reason_code) != 0:
+        reason_value = self._reason_code_value(reason_code)
+        if reason_value != 0:
             LOGGER.error("MQTT connection failed with reason code %s", reason_code)
             return
 
@@ -171,7 +172,11 @@ class MqttService:
         if self._loop is None:
             return
 
-        asyncio.run_coroutine_threadsafe(self._handle_disconnect(int(reason_code)), self._loop)
+        asyncio.run_coroutine_threadsafe(self._handle_disconnect(self._reason_code_value(reason_code)), self._loop)
+
+    def _reason_code_value(self, reason_code: mqtt.ReasonCode | int) -> int:
+        value = getattr(reason_code, "value", reason_code)
+        return int(value)
 
     def _on_message(self, _client: mqtt.Client, _userdata: Any, message: mqtt.MQTTMessage) -> None:
         if self._loop is None:
