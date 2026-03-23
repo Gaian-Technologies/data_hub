@@ -39,6 +39,8 @@ You can also include extra names:
 
     python3 scripts/generate_dev_certs.py mqtt.example.com 100.118.146.18 my-tailnet-host
 
+If you regenerate certificates later, restart the full stack so EMQX and data_hub both reload them.
+
 3. Start the stack.
 
     docker compose up -d --build
@@ -50,6 +52,20 @@ You can also include extra names:
 Expected response:
 
     {"status":"ok","mqtt_connected":true,"known_sites":0}
+
+## Why known_sites May Be Greater Than 0
+
+`known_sites` counts persisted enrolled sites, not just currently connected Home Assistant instances.
+Docker volumes keep that state across restarts.
+
+That means this is normal:
+
+- `docker compose down` keeps the site registry and Influx data
+- `docker compose up` starts again with the previous enrolled sites still present
+
+For a completely clean local reset, remove the volumes too:
+
+    docker compose down -v
 
 ## Create An Enrollment Token
 
@@ -71,6 +87,15 @@ Create a token:
 
 The response includes `enrollment_token`.
 That is the exact value to paste into Home Assistant.
+
+## Does The Enrollment Token Expire?
+
+Yes, by default the enrollment token expires after 7 days.
+That expiry only affects whether the token can still be used to enroll or re-enroll a site.
+It does not limit an already enrolled Home Assistant instance.
+
+After enrollment, Home Assistant uses the issued MQTT credentials, not the enrollment token.
+So this does not mean telemetry stops after 7 days.
 
 ## Managed Home Assistant Setup
 
@@ -103,8 +128,24 @@ These come from:
 - `DATA_HUB_MQTT_PUBLIC_HOST`
 - `DATA_HUB_MQTT_PUBLIC_PORT`
 
-For local or Tailscale development, if those values are still the placeholders from `.env.example`, data_hub falls back to the host you used in the incoming Hub API URL.
+For local or Tailscale development, if those values are still the placeholders from `.env.example`, data_hub falls back to the host used in the incoming Hub API URL.
 That makes local testing simpler, but for a real deployment you should still set the public values explicitly.
+
+## Live Dev Insight
+
+Follow container logs live:
+
+    docker compose logs -f data_hub emqx
+
+Watch the live event stream from data_hub:
+
+    curl -N http://127.0.0.1:8000/api/v1/events/stream \
+      -H "Authorization: Bearer replace-with-a-strong-admin-token"
+
+List enrolled sites:
+
+    curl http://127.0.0.1:8000/api/v1/sites \
+      -H "Authorization: Bearer replace-with-a-strong-admin-token"
 
 ## Useful Endpoints
 
@@ -127,4 +168,5 @@ Public endpoint:
 - Port `8000` must be reachable from Home Assistant.
 - Port `8883` must be reachable from Home Assistant.
 - The broker certificate must match the host or IP that Home Assistant uses.
+- If Home Assistant reports `Timed out waiting for the hub to respond` and no enrollment request appears in `data_hub` logs, the problem is network reachability from Home Assistant to the Hub API URL.
 - For public production use, replace the example values in `.env` and use a publicly trusted TLS certificate.
