@@ -29,6 +29,17 @@ The current Compose file already keeps most services private:
 - InfluxDB is published as `127.0.0.1:8086`
 - only EMQX MQTT TLS is published broadly on `8883`
 
+## Repo-Provided Public Deployment Files
+
+This repo now includes public deployment helpers for the Route 53 + host Nginx path:
+
+- [`.env.public.example`](/ssd2/Gaian/Workspace/data_hub/.env.public.example)
+- [`config/nginx/hub.public-http.conf.example`](/ssd2/Gaian/Workspace/data_hub/config/nginx/hub.public-http.conf.example)
+- [`config/nginx/hub.public.conf.example`](/ssd2/Gaian/Workspace/data_hub/config/nginx/hub.public.conf.example)
+- [`certs/production/README.md`](/ssd2/Gaian/Workspace/data_hub/certs/production/README.md)
+- [`scripts/reload_public_tls.sh`](/ssd2/Gaian/Workspace/data_hub/scripts/reload_public_tls.sh)
+- [`docs/host-nginx-certbot-route53.md`](/ssd2/Gaian/Workspace/data_hub/docs/host-nginx-certbot-route53.md)
+
 ## Recommended Default Shape
 
 Recommended default:
@@ -59,7 +70,7 @@ Public:
 
 - `hub.example.com:443`
 - `mqtt.example.com:8883`
-- optional `hub.example.com:80` only if you use HTTP-01 ACME validation or an HTTP to HTTPS redirect
+- optional `hub.example.com:80` only if you later choose to use it for redirect behavior or a different ACME flow
 
 Internal-only:
 
@@ -76,82 +87,26 @@ Do not make these public:
 - InfluxDB HTTP API
 - raw `data_hub` port `8000`
 
-## Route 53 And DNS
+## Route 53 And Host Prep
 
 Create two DNS records in Route 53:
 
 - `hub.example.com` -> your public IPv4 address
 - `mqtt.example.com` -> your public IPv4 address
 
-If you also publish IPv6:
+Host prerequisites:
 
-- only add `AAAA` records if the local machine really has working public IPv6 and the firewall is configured for it
-- if IPv6 is not fully configured, do not publish `AAAA` records yet
+- reserve a static LAN IP or DHCP reservation
+- disable UPnP
+- patch the OS and Docker
+- allow inbound `443/tcp` and `8883/tcp`
+- keep `8000`, `18083`, and `8086` off the public internet
 
-Practical defaults:
-
-- start with a low TTL while testing
-- use a reserved DHCP lease or static LAN address for the target machine
-- if your ISP changes your public IP, pair Route 53 with a reliable dynamic DNS updater
-
-## Local Machine Requirements
-
-The local machine needs all of the following:
-
-- Docker and Docker Compose
-- a reverse proxy for `hub.example.com`
-- a publicly trusted certificate for `hub.example.com`
-- a publicly trusted certificate for `mqtt.example.com`
-- router port forwarding from the internet to the machine
-- host firewall rules that allow only the required inbound ports
-- a certificate renewal process
-- reliable time sync
-
-Recommended host posture:
-
-- dedicate a machine or VM to this stack if possible
-- disable UPnP on the router
-- keep the OS patched
-- restrict SSH to trusted source IPs or a VPN
-- back up `.env` and persistent volumes
-
-## Required Port Forwarding
-
-Forward these ports from your router to the local machine:
-
-- `443/TCP` -> reverse proxy
-- `8883/TCP` -> EMQX
-
-Optional:
-
-- `80/TCP` -> reverse proxy only if you use HTTP-01 ACME validation or want a plain HTTP redirect
-
-Do not forward:
-
-- `8000/TCP`
-- `18083/TCP`
-- `8086/TCP`
-
-## Required Firewall Rules
-
-Allow inbound:
-
-- `443/TCP`
-- `8883/TCP`
-- optional `80/TCP` if needed for ACME or redirect behavior
-
-Deny inbound:
-
-- everything else by default
-
-Recommended additional controls:
-
-- source-IP allowlist for SSH
-- reverse-proxy rate limiting on the enrollment endpoint
-- reverse-proxy request size limits
-- reverse-proxy access logs and failed-request monitoring
+If your public IPv4 changes over time, pair Route 53 with a dynamic DNS updater after the initial test phase.
 
 ## Environment Variables For Public Deployment
+
+For the public path, start from [`.env.public.example`](/ssd2/Gaian/Workspace/data_hub/.env.public.example) instead of `.env.example`.
 
 Public-facing values returned to Home Assistant:
 
@@ -166,243 +121,77 @@ Public-facing values returned to Home Assistant:
 - `DATA_HUB_MQTT_TOPIC_PREFIX`
   - returned to Home Assistant during enrollment
 
-Internal-only values:
+Internal-only values that matter for the public broker path:
 
 - `DATA_HUB_MQTT_HOST`
-- `DATA_HUB_MQTT_PORT`
-- `DATA_HUB_MQTT_USERNAME`
-- `DATA_HUB_MQTT_PASSWORD`
-- `DATA_HUB_MQTT_CLIENT_ID`
+  - set to the same hostname as the public broker certificate, for example `mqtt.example.com`
 - `DATA_HUB_MQTT_TLS_CA_CERT`
+  - leave empty when using a publicly trusted broker certificate
+- `DATA_HUB_EMQX_TLS_CACERTFILE`
+- `DATA_HUB_EMQX_TLS_CERTFILE`
+- `DATA_HUB_EMQX_TLS_KEYFILE`
 - `DATA_HUB_EMQX_API_URL`
-- `DATA_HUB_EMQX_API_USERNAME`
-- `DATA_HUB_EMQX_API_PASSWORD`
-- `DATA_HUB_ADMIN_TOKEN`
-- `DATA_HUB_INFLUX_URL`
-- `DATA_HUB_INFLUX_ORG`
-- `DATA_HUB_INFLUX_BUCKET`
-- `DATA_HUB_INFLUX_TOKEN`
-- `DOCKER_INFLUXDB_INIT_*`
-- `EMQX_DASHBOARD__DEFAULT_*`
-
-Recommended `.env` values for a public deployment:
-
-```dotenv
-DATA_HUB_PUBLIC_API_URL=https://hub.example.com
-
-DATA_HUB_MQTT_HOST=mqtt.example.com
-DATA_HUB_MQTT_PORT=8883
-DATA_HUB_MQTT_PUBLIC_HOST=mqtt.example.com
-DATA_HUB_MQTT_PUBLIC_PORT=8883
-DATA_HUB_MQTT_TRANSPORT=tcp
-DATA_HUB_MQTT_TLS_CA_CERT=
-
-DATA_HUB_EMQX_API_URL=http://emqx:18083/api/v5
-```
+- all remaining admin, MQTT, and InfluxDB secrets
 
 Important:
 
 - when EMQX presents a public certificate for `mqtt.example.com`, `data_hub` should also connect to `mqtt.example.com`, not `emqx`
 - otherwise `data_hub` will fail TLS hostname verification against the broker certificate
 - the included Compose file gives the EMQX container a Docker network alias matching `DATA_HUB_MQTT_PUBLIC_HOST`, so `data_hub` can resolve the same public hostname internally without hairpin NAT
-- when using a publicly trusted MQTT certificate, leave `DATA_HUB_MQTT_TLS_CA_CERT` unset so the Python client uses the system trust store
 
-## TLS Certificate Setup
+## Certificate Layout
 
-Do not use the generated development CA for public testers.
+Development certificates stay under `certs/generated/`.
 
-For public deployment:
+Public MQTT broker certificates now live under `certs/production/`:
 
-- use a publicly trusted certificate for `hub.example.com`
-- use a publicly trusted certificate for `mqtt.example.com`
-- use separate certificates or one SAN certificate covering both names
+- `certs/production/server/fullchain.pem`
+- `certs/production/server/privkey.pem`
+- `certs/production/ca/ca.crt`
 
-Route 53 makes DNS-01 ACME validation a good default because:
+Why this matters:
 
-- it works even if you do not expose port `80`
-- it works well when the service is behind a home router
-- it avoids temporary HTTP challenge routing changes
+- the dev certificate generator deletes `certs/generated/`
+- public broker certificates should not share that lifecycle
+- the Docker Compose stack only bind-mounts `./certs`, so EMQX must read broker certs from inside this repo path unless you change the mount strategy
 
-Certificate placement:
+For one-way TLS with `verify_none`, `ca/ca.crt` may be left empty. If your policy requires a CA bundle there, replace it.
 
-- install the Hub API certificate on the reverse proxy
-- install the MQTT certificate in the EMQX certificate paths mounted from [`certs`](/ssd2/Gaian/Workspace/data_hub/certs)
+EMQX uses `certfile` for the full certificate chain. If your public certificate is not directly issued by a root CA, use the `fullchain.pem` output from Certbot.
 
-With the current EMQX config, the broker reads:
+## Reverse Proxy And Renewal
 
-- server certificate from `certs/generated/server/server.crt`
-- server key from `certs/generated/server/server.key`
-- CA file from `certs/generated/ca/ca.crt`
+Use host-level Nginx for `hub.example.com`.
 
-For a public certificate deployment, replace those mounted broker files with your real certificate material in the same paths or adjust the EMQX config to point at your preferred mounted paths.
+The repo provides:
 
-Operational note:
+- `config/nginx/hub.public-http.conf.example` for the `http {}` rate-limit zone
+- `config/nginx/hub.public.conf.example` for the public vhost
 
-- after certificate renewal, reload or restart the reverse proxy
-- restart or reload EMQX so it picks up the renewed broker certificate
+Publicly expose only:
 
-## Reverse Proxy For `hub.example.com`
+- `GET /health`
+- `POST /api/v1/enrollment`
 
-A reverse proxy is required for the current codebase if you want `https://hub.example.com`.
+Keep admin operations private through Tailscale, VPN, or SSH tunnel.
 
-Why:
+Certificate flow:
 
-- `data_hub` itself serves plain HTTP
-- Compose intentionally publishes it only to `127.0.0.1:8000`
-- the reverse proxy should be the only internet-facing HTTP service
+- Nginx reads the Hub API certificate directly from the host Certbot live path
+- EMQX reads the MQTT certificate from `certs/production/`
+- use `scripts/reload_public_tls.sh` to copy the current Certbot MQTT cert into `certs/production/`, reload Nginx, and restart EMQX
 
-Recommended public policy:
+The exact host workflow is documented in
+[`docs/host-nginx-certbot-route53.md`](/ssd2/Gaian/Workspace/data_hub/docs/host-nginx-certbot-route53.md).
 
-- expose `POST /api/v1/enrollment`
-- expose `GET /health` if you need an external health check
-- keep admin endpoints private or IP-restricted
+## Validation Checklist
 
-Recommended admin access:
+From an external network, verify all of the following:
 
-- use an SSH tunnel, VPN, or Tailscale for the admin API
-- or allowlist only your fixed office or home IP at the reverse proxy
-
-Example Nginx shape:
-
-```nginx
-server {
-    listen 443 ssl http2;
-    server_name hub.example.com;
-
-    ssl_certificate     /etc/ssl/data_hub/fullchain.pem;
-    ssl_certificate_key /etc/ssl/data_hub/privkey.pem;
-    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
-
-    location = /health {
-        proxy_pass http://127.0.0.1:8000;
-        proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-Host $host;
-        proxy_set_header X-Forwarded-Proto https;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    }
-
-    location = /api/v1/enrollment {
-        limit_except POST { deny all; }
-        proxy_pass http://127.0.0.1:8000;
-        proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-Host $host;
-        proxy_set_header X-Forwarded-Proto https;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    }
-
-    location ^~ /api/v1/admin/ { deny all; }
-    location = /api/v1/sites { deny all; }
-    location ^~ /api/v1/sites/ { deny all; }
-    location = /api/v1/events/stream { deny all; }
-    location / { return 404; }
-}
-```
-
-If you want remote admin access without a tunnel, replace `deny all` with source-IP allowlists.
-
-## MQTT Listener Guidance
-
-For the current codebase, do not put a reverse proxy in front of MQTT by default.
-
-Default:
-
-- expose EMQX directly on `8883`
-- use TLS on the broker itself
-- keep `listeners.ws.default` and `listeners.wss.default` disabled unless you intentionally add WebSocket support
-
-This matches the current Home Assistant integration, which defaults to MQTT over TLS/TCP.
-
-## Security Notes
-
-Use these defaults:
-
-- strong random values for `DATA_HUB_ADMIN_TOKEN`, MQTT passwords, EMQX dashboard password, and InfluxDB credentials
-- no public EMQX dashboard
-- no public InfluxDB HTTP API
-- no public raw `data_hub` port
-- public certs for public hostnames
-- admin API restricted behind VPN, SSH tunnel, or source-IP allowlists
-- monitoring on reverse-proxy logs, EMQX logs, and `data_hub` logs
-
-Current application-level facts worth knowing:
-
-- admin endpoints use bearer-token authentication only
-- there is no built-in rate limiting in the FastAPI app
-- MQTT WebSocket transport is not enabled in the current EMQX config
-
-That is why reverse-proxy controls matter for public exposure.
-
-## Viable Deployment Shapes
-
-### Shape A: Recommended
-
-- `hub.example.com` on a reverse proxy
-- only enrollment and health exposed publicly
-- admin API reachable through tunnel, VPN, or source-IP allowlist
-- `mqtt.example.com:8883` direct to EMQX
-
-Pros:
-
-- lowest public attack surface
-- fits the current repo well
-- avoids extra TCP proxy layers
-
-Cons:
-
-- admin operations require an operator access path
-
-### Shape B: Simpler But Broader
-
-- `hub.example.com` on a reverse proxy
-- all Hub API paths exposed publicly
-- admin endpoints protected only by bearer token
-- `mqtt.example.com:8883` direct to EMQX
-
-Pros:
-
-- easiest operator workflow
-
-Cons:
-
-- wider public HTTP attack surface
-- weaker compliance posture
-
-### Shape C: Full Edge Proxying
-
-- reverse proxy handles both HTTPS and TCP/TLS entry points
-- EMQX itself stays private behind the proxy
-
-Pros:
-
-- single edge layer
-
-Cons:
-
-- more moving parts
-- not necessary for the current repo
-
-## Recommended Deployment Checklist
-
-1. Point `hub.example.com` and `mqtt.example.com` at the same public IP in Route 53.
-2. Forward `443/TCP` and `8883/TCP` from the router to the host.
-3. Keep `8000`, `18083`, and `8086` unforwarded and host-local only.
-4. Install a public certificate for `hub.example.com` on the reverse proxy.
-5. Install a public certificate for `mqtt.example.com` on EMQX.
-6. Set `DATA_HUB_PUBLIC_API_URL=https://hub.example.com`.
-7. Set `DATA_HUB_MQTT_PUBLIC_HOST=mqtt.example.com`.
-8. Set `DATA_HUB_MQTT_HOST=mqtt.example.com`.
-9. Leave `DATA_HUB_EMQX_API_URL` internal as `http://emqx:18083/api/v5`.
-10. Leave `DATA_HUB_MQTT_TLS_CA_CERT` empty when using a public MQTT certificate.
-11. Restrict or tunnel the admin API instead of leaving it broadly public.
-12. Verify from an external network that `https://hub.example.com/health` and `mqtt.example.com:8883` are reachable.
-
-## What Does Not Need To Change
-
-You do not need to change the core enrollment design for this public test setup.
-
-The current architecture is workable as long as:
-
-- the API and MQTT broker are both reachable
-- the API uses HTTPS
-- the broker uses a certificate that matches the hostname returned to Home Assistant
-- internal-only services stay internal-only
+- `https://hub.example.com/health` returns success with a valid public certificate
+- `openssl s_client -connect mqtt.example.com:8883 -servername mqtt.example.com` succeeds
+- public admin paths are not reachable through Nginx
+- raw `8000`, `18083`, and `8086` are not internet-reachable
+- Home Assistant managed setup succeeds without a custom CA file
+- telemetry and heartbeat traffic appear in `docker compose logs -f data_hub emqx`
+- `certbot renew --dry-run` followed by the deploy hook completes cleanly

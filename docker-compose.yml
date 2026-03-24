@@ -4,6 +4,10 @@ services:
     restart: unless-stopped
     env_file:
       - .env
+    environment:
+      EMQX_LISTENERS__SSL__DEFAULT__SSL_OPTIONS__CACERTFILE: "${DATA_HUB_EMQX_TLS_CACERTFILE:-/opt/emqx/certs/generated/ca/ca.crt}"
+      EMQX_LISTENERS__SSL__DEFAULT__SSL_OPTIONS__CERTFILE: "${DATA_HUB_EMQX_TLS_CERTFILE:-/opt/emqx/certs/generated/server/server.crt}"
+      EMQX_LISTENERS__SSL__DEFAULT__SSL_OPTIONS__KEYFILE: "${DATA_HUB_EMQX_TLS_KEYFILE:-/opt/emqx/certs/generated/server/server.key}"
     networks:
       default:
         aliases:

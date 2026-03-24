@@ -1,3 +1,8 @@
+# Listener TLS file paths default to the development certificate layout and
+# can be overridden by Docker Compose via:
+#   EMQX_LISTENERS__SSL__DEFAULT__SSL_OPTIONS__CACERTFILE
+#   EMQX_LISTENERS__SSL__DEFAULT__SSL_OPTIONS__CERTFILE
+#   EMQX_LISTENERS__SSL__DEFAULT__SSL_OPTIONS__KEYFILE
 listeners.tcp.default.enable = false
 listeners.ws.default.enable = false
 listeners.wss.default.enable = false

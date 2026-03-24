@@ -1,0 +1,200 @@
+# Host Nginx + Certbot + Route 53 Runbook
+
+This runbook is the operator path for the public self-hosted deployment.
+It assumes:
+
+- host-level Nginx
+- Certbot with the Route 53 DNS plugin
+- `hub.<domain>` for the API
+- `mqtt.<domain>` for the broker
+- the current Docker Compose stack from this repo
+
+Use this alongside
+[`docs/public-self-hosted-deployment.md`](/ssd2/Gaian/Workspace/data_hub/docs/public-self-hosted-deployment.md).
+
+## 1. DNS And Host Prep
+
+In Route 53:
+
+- create an `A` record for `hub.<domain>` to your public IPv4
+- create an `A` record for `mqtt.<domain>` to your public IPv4
+- use a low TTL during initial testing
+- do not publish `AAAA` yet unless IPv6 is already fully working
+
+On the local host:
+
+- reserve a static LAN IP or DHCP reservation
+- disable UPnP
+- allow inbound `443/tcp` and `8883/tcp`
+- do not expose `8000`, `18083`, or `8086`
+
+## 2. Public Environment File
+
+Start from the public template:
+
+```bash
+cp .env.public.example .env
+```
+
+Then replace the placeholder values in `.env`, especially:
+
+- `DATA_HUB_PUBLIC_API_URL`
+- `DATA_HUB_MQTT_HOST`
+- `DATA_HUB_MQTT_PUBLIC_HOST`
+- `DATA_HUB_ADMIN_TOKEN`
+- `DATA_HUB_MQTT_PASSWORD`
+- `DATA_HUB_EMQX_API_PASSWORD`
+- `DATA_HUB_INFLUX_TOKEN`
+- all remaining placeholder passwords
+
+Keep these public deployment defaults:
+
+- `DATA_HUB_MQTT_HOST=mqtt.<domain>`
+- `DATA_HUB_MQTT_PUBLIC_HOST=mqtt.<domain>`
+- `DATA_HUB_MQTT_TLS_CA_CERT=`
+- `DATA_HUB_EMQX_TLS_CERTFILE=/opt/emqx/certs/production/server/fullchain.pem`
+- `DATA_HUB_EMQX_TLS_KEYFILE=/opt/emqx/certs/production/server/privkey.pem`
+- `DATA_HUB_EMQX_TLS_CACERTFILE=/opt/emqx/certs/production/ca/ca.crt`
+
+## 3. Nginx Public Vhost
+
+Install the repo-provided Nginx snippets:
+
+- [`config/nginx/hub.public-http.conf.example`](/ssd2/Gaian/Workspace/data_hub/config/nginx/hub.public-http.conf.example)
+- [`config/nginx/hub.public.conf.example`](/ssd2/Gaian/Workspace/data_hub/config/nginx/hub.public.conf.example)
+
+Setup steps:
+
+1. Include `hub.public-http.conf.example` from the top-level `http {}` block in your host nginx config.
+2. Copy `hub.public.conf.example` into your enabled sites config.
+3. Replace `hub.example.com` with your real public hostname.
+4. Test and reload Nginx:
+
+```bash
+sudo nginx -t
+sudo systemctl reload nginx
+```
+
+This vhost only exposes:
+
+- `GET /health`
+- `POST /api/v1/enrollment`
+
+Admin endpoints remain private.
+
+## 4. Issue Public Certificates With Certbot
+
+Install Certbot and the Route 53 DNS plugin using your distro packages or your standard host tooling.
+
+Issue the Hub API cert:
+
+```bash
+sudo certbot certonly --dns-route53 -d hub.example.com
+```
+
+Issue the MQTT broker cert:
+
+```bash
+sudo certbot certonly --dns-route53 -d mqtt.example.com
+```
+
+Nginx reads the Hub certificate directly from:
+
+- `/etc/letsencrypt/live/hub.example.com/fullchain.pem`
+- `/etc/letsencrypt/live/hub.example.com/privkey.pem`
+
+EMQX does not read directly from the Certbot live path in this repo layout.
+The broker cert must be copied into `certs/production/`.
+
+## 5. Install The MQTT Broker Certificate Into The Repo
+
+Use the repo-provided helper:
+
+```bash
+sudo /ssd2/Gaian/Workspace/data_hub/scripts/reload_public_tls.sh /etc/letsencrypt/live/mqtt.example.com
+```
+
+This does all of the following:
+
+- copies `fullchain.pem` into `certs/production/server/fullchain.pem`
+- copies `privkey.pem` into `certs/production/server/privkey.pem`
+- creates `certs/production/ca/ca.crt` if it does not already exist
+- reloads Nginx
+- restarts EMQX
+
+## 6. Install A Renewal Hook
+
+Certbot deploy hooks run without arguments, so create a tiny host wrapper that points at the MQTT live directory:
+
+```bash
+sudo tee /etc/letsencrypt/renewal-hooks/deploy/data_hub_public_tls.sh >/dev/null <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+/ssd2/Gaian/Workspace/data_hub/scripts/reload_public_tls.sh /etc/letsencrypt/live/mqtt.example.com
+EOF
+sudo chmod 0755 /etc/letsencrypt/renewal-hooks/deploy/data_hub_public_tls.sh
+```
+
+Then dry-run renewal:
+
+```bash
+sudo certbot renew --dry-run
+```
+
+## 7. Start The Stack
+
+```bash
+docker compose up -d --build
+```
+
+## 8. Router And Firewall Exposure
+
+Add router forwards:
+
+- `443/tcp` -> the Nginx host
+- `8883/tcp` -> the EMQX host
+
+Keep these closed from the internet:
+
+- `8000/tcp`
+- `18083/tcp`
+- `8086/tcp`
+
+## 9. External Validation
+
+From an external network:
+
+Verify HTTPS:
+
+```bash
+curl -fsS https://hub.example.com/health
+```
+
+Verify MQTT TLS hostname and chain:
+
+```bash
+openssl s_client -connect mqtt.example.com:8883 -servername mqtt.example.com </dev/null
+```
+
+Verify the public API does not expose admin paths:
+
+```bash
+curl -i https://hub.example.com/api/v1/sites
+curl -i https://hub.example.com/api/v1/events/stream
+```
+
+Verify the local-only admin path still works from the host:
+
+```bash
+curl http://127.0.0.1:8000/health
+```
+
+## 10. First Enrollment Test
+
+1. Create an invite from the host against `127.0.0.1:8000`.
+2. On a Home Assistant instance outside your LAN, run managed setup.
+3. Use:
+   - Hub API URL: `https://hub.example.com`
+   - Enrollment token: the issued `enrollment_token`
+4. Confirm Home Assistant connects to `mqtt.example.com:8883` without a custom CA file.
+5. Confirm telemetry and heartbeat messages appear in `docker compose logs -f data_hub emqx`.

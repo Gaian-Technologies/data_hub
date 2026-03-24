@@ -4,4 +4,12 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 certs/generated/
+certs/production/*
+!certs/production/README.md
+!certs/production/ca/
+certs/production/ca/*
+!certs/production/ca/.gitkeep
+!certs/production/server/
+certs/production/server/*
+!certs/production/server/.gitkeep
 var/

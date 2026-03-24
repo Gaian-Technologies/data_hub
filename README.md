@@ -27,6 +27,8 @@ The API and MQTT broker must both be reachable from the Home Assistant instance.
 
 For a hardened public self-hosted deployment on public subdomains, see
 [`docs/public-self-hosted-deployment.md`](/ssd2/Gaian/Workspace/data_hub/docs/public-self-hosted-deployment.md).
+For the exact host-level Nginx + Certbot + Route 53 workflow, use
+[`docs/host-nginx-certbot-route53.md`](/ssd2/Gaian/Workspace/data_hub/docs/host-nginx-certbot-route53.md).
 
 ## What Home Assistant Needs
 
@@ -74,6 +76,13 @@ These are only used inside the data_hub deployment and should not be exposed pub
   - Internal EMQX management API URL used by data_hub to create and rotate MQTT users
   - In Docker Compose this is usually `http://emqx:18083/api/v5`
   - This is not the public broker URL and should not be a public subdomain
+- `DATA_HUB_EMQX_TLS_CACERTFILE`
+  - EMQX listener CA file path inside the container
+  - Use `certs/generated` for dev and `certs/production` for the public deployment path
+- `DATA_HUB_EMQX_TLS_CERTFILE`
+  - EMQX listener certificate-chain path inside the container
+- `DATA_HUB_EMQX_TLS_KEYFILE`
+  - EMQX listener private-key path inside the container
 
 ## What Must Be Reachable
 
@@ -99,7 +108,13 @@ But the services still remain separate:
 
 1. Copy the example environment file.
 
-    cp .env.example .env
+    For local or Tailscale development, use:
+
+        cp .env.example .env
+
+    For the public Route 53 + Nginx deployment path, start from:
+
+        cp .env.public.example .env
 
 2. Generate development certificates before starting Docker Compose.
 
@@ -236,3 +251,4 @@ Public endpoint:
 - The broker certificate must match the host or IP that Home Assistant uses.
 - If Home Assistant reports `Timed out waiting for the hub to respond` and no enrollment request appears in `data_hub` logs, the problem is network reachability from Home Assistant to the Hub API URL.
 - For public production use, replace the example values in `.env`, use publicly trusted TLS certificates, and follow [`docs/public-self-hosted-deployment.md`](/ssd2/Gaian/Workspace/data_hub/docs/public-self-hosted-deployment.md).
+- For the exact host-level Nginx + Certbot + Route 53 rollout, use [`docs/host-nginx-certbot-route53.md`](/ssd2/Gaian/Workspace/data_hub/docs/host-nginx-certbot-route53.md).
