@@ -88,8 +88,7 @@ Then replace the placeholder values in `.env`, especially:
 - `DATA_HUB_MQTT_PASSWORD`
 - `DATA_HUB_EMQX_API_PASSWORD`
 - `DATA_HUB_INFLUX_TOKEN`
-- `DOCKER_INFLUXDB_INIT_PASSWORD`
-- `DOCKER_INFLUXDB_INIT_USERNAME`
+- `DATA_HUB_INFLUX_ADMIN_PASSWORD`
 - all remaining placeholder passwords
 
 Keep these public deployment defaults:
@@ -104,6 +103,9 @@ These values are intentionally no longer repeated in `.env`; Docker Compose deri
 
 - `EMQX_DASHBOARD__DEFAULT_USERNAME`
 - `EMQX_DASHBOARD__DEFAULT_PASSWORD`
+- `DOCKER_INFLUXDB_INIT_MODE`
+- `DOCKER_INFLUXDB_INIT_USERNAME`
+- `DOCKER_INFLUXDB_INIT_PASSWORD`
 - `DOCKER_INFLUXDB_INIT_ORG`
 - `DOCKER_INFLUXDB_INIT_BUCKET`
 - `DOCKER_INFLUXDB_INIT_ADMIN_TOKEN`

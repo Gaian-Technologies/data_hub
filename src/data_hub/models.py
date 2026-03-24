@@ -260,4 +260,5 @@ class HealthResponse(BaseModel):
 
     status: Literal["ok"]
     mqtt_connected: bool
+    influx_ready: bool
     known_sites: int

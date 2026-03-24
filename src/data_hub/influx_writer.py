@@ -2,12 +2,17 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 
 from influxdb_client import InfluxDBClient, Point, WritePrecision
+from influxdb_client.client.exceptions import InfluxDBError
 from influxdb_client.client.write_api import SYNCHRONOUS
+from influxdb_client.rest import ApiException
 
 from .config import Settings
 from .models import TelemetryBatch
+
+LOGGER = logging.getLogger(__name__)
 
 
 def _coerce_numeric(value: str) -> float | None:
@@ -22,6 +27,8 @@ class InfluxWriter:
         self._settings = settings
         self._client: InfluxDBClient | None = None
         self._write_api = None
+        self._ready = False
+        self._last_error: str | None = None
 
     async def start(self) -> None:
         await asyncio.to_thread(self._start_sync)
@@ -32,6 +39,14 @@ class InfluxWriter:
     async def write_telemetry(self, batch: TelemetryBatch) -> None:
         await asyncio.to_thread(self._write_telemetry_sync, batch)
 
+    @property
+    def is_ready(self) -> bool:
+        return self._ready
+
+    @property
+    def last_error(self) -> str | None:
+        return self._last_error
+
     def _start_sync(self) -> None:
         self._client = InfluxDBClient(
             url=self._settings.influx_url,
@@ -39,8 +54,12 @@ class InfluxWriter:
             org=self._settings.influx_org,
         )
         self._write_api = self._client.write_api(write_options=SYNCHRONOUS)
+        self._validate_bootstrap_sync()
+        self._ready = True
+        self._last_error = None
 
     def _stop_sync(self) -> None:
+        self._ready = False
         if self._client is not None:
             self._client.close()
             self._client = None
@@ -78,8 +97,73 @@ class InfluxWriter:
             points.append(point)
 
         if points:
-            self._write_api.write(
-                bucket=self._settings.influx_bucket,
-                org=self._settings.influx_org,
-                record=points,
+            try:
+                self._write_api.write(
+                    bucket=self._settings.influx_bucket,
+                    org=self._settings.influx_org,
+                    record=points,
+                )
+                self._ready = True
+                self._last_error = None
+            except ApiException as err:
+                self._ready = False
+                self._last_error = self._format_api_error(err)
+                LOGGER.error(
+                    "InfluxDB telemetry write failed for bucket=%s org=%s url=%s: %s",
+                    self._settings.influx_bucket,
+                    self._settings.influx_org,
+                    self._settings.influx_url,
+                    self._last_error,
+                )
+                raise RuntimeError(self._last_error) from err
+            except InfluxDBError as err:
+                self._ready = False
+                self._last_error = f"InfluxDB write failed: {err}"
+                LOGGER.error(self._last_error)
+                raise RuntimeError(self._last_error) from err
+
+    def _validate_bootstrap_sync(self) -> None:
+        if self._client is None:
+            raise RuntimeError("Influx writer has not been started")
+
+        try:
+            bucket = self._client.buckets_api().find_bucket_by_name(self._settings.influx_bucket)
+        except ApiException as err:
+            self._ready = False
+            self._last_error = self._format_api_error(err)
+            raise RuntimeError(
+                "InfluxDB bootstrap validation failed. "
+                f"Check DATA_HUB_INFLUX_URL, DATA_HUB_INFLUX_ORG, DATA_HUB_INFLUX_BUCKET, "
+                f"DATA_HUB_INFLUX_TOKEN, and re-bootstrap the InfluxDB volume if needed. "
+                f"Details: {self._last_error}"
+            ) from err
+        except InfluxDBError as err:
+            self._ready = False
+            self._last_error = f"InfluxDB bootstrap validation failed: {err}"
+            raise RuntimeError(self._last_error) from err
+
+        if bucket is None:
+            self._ready = False
+            self._last_error = (
+                "InfluxDB bootstrap validation failed: "
+                f"bucket '{self._settings.influx_bucket}' does not exist. "
+                "This usually means the InfluxDB volume was initialized with different "
+                "DATA_HUB_INFLUX_ORG / DATA_HUB_INFLUX_BUCKET / DATA_HUB_INFLUX_TOKEN values. "
+                "For an early-stage reset, remove only the InfluxDB volume and start the stack again."
             )
+            raise RuntimeError(self._last_error)
+
+    def _format_api_error(self, err: ApiException) -> str:
+        details = f"HTTP {err.status}"
+        body = getattr(err, "body", None)
+        if body:
+            details = f"{details}: {body}"
+        if err.status == 401:
+            return (
+                "InfluxDB rejected the configured token during bootstrap or write. "
+                "Check DATA_HUB_INFLUX_TOKEN and ensure the InfluxDB volume was initialized "
+                "with the same token. For an early-stage reset, remove only the InfluxDB volume "
+                "and start the stack again. "
+                f"Details: {details}"
+            )
+        return f"InfluxDB API request failed: {details}"

@@ -29,6 +29,8 @@ For a hardened public self-hosted deployment on public subdomains, see
 [`docs/public-self-hosted-deployment.md`](/ssd2/Gaian/Workspace/data_hub/docs/public-self-hosted-deployment.md).
 For the exact host-level Nginx + Certbot + Route 53 workflow, use
 [`docs/host-nginx-certbot-route53.md`](/ssd2/Gaian/Workspace/data_hub/docs/host-nginx-certbot-route53.md).
+For the InfluxDB bootstrap and reset workflow, use
+[`docs/influxdb-bootstrap.md`](/ssd2/Gaian/Workspace/data_hub/docs/influxdb-bootstrap.md).
 
 ## What Home Assistant Needs
 
@@ -77,6 +79,20 @@ These are only used inside the data_hub deployment and should not be exposed pub
   - EMQX listener certificate-chain path inside the container
 - `DATA_HUB_EMQX_TLS_KEYFILE`
   - EMQX listener private-key path inside the container
+- `DATA_HUB_INFLUX_URL`
+  - Internal InfluxDB URL used by `data_hub`
+  - In Docker Compose this is usually `http://influxdb:8086`
+  - This stays internal-only and is not a public endpoint
+- `DATA_HUB_INFLUX_ORG`
+  - InfluxDB organization name used for telemetry writes
+- `DATA_HUB_INFLUX_BUCKET`
+  - InfluxDB bucket used as the time-series destination for telemetry
+- `DATA_HUB_INFLUX_TOKEN`
+  - InfluxDB API token used by `data_hub` to write telemetry
+- `DATA_HUB_INFLUX_ADMIN_USERNAME`
+  - InfluxDB bootstrap admin username for first container startup
+- `DATA_HUB_INFLUX_ADMIN_PASSWORD`
+  - InfluxDB bootstrap admin password for first container startup
 
 ## What Must Be Reachable
 
@@ -99,6 +115,10 @@ But the services still remain separate:
 - `mqtt.example.com:8883` for MQTT over TLS
 
 ## Local Or Tailscale Quick Start
+
+InfluxDB is part of the default Docker Compose stack. You do not need to install `influxdb_client` on the host.
+That Python dependency is already installed in the `data_hub` container image via `pyproject.toml`.
+
 
 1. Copy the example environment file.
 
@@ -133,7 +153,32 @@ If you regenerate certificates later, restart the full stack so EMQX and data_hu
 
 Expected response:
 
-    {"status":"ok","mqtt_connected":true,"known_sites":0}
+    {"status":"ok","mqtt_connected":true,"influx_ready":true,"known_sites":0}
+
+## InfluxDB Is Part Of The Default Stack
+
+InfluxDB is the system-of-record for historical telemetry in the current architecture.
+EMQX is the MQTT broker, not the long-term telemetry database.
+
+The Compose stack already includes an internal-only `influxdb:2.7` service with a persistent Docker volume.
+On the first startup of an empty volume, the InfluxDB image bootstraps the initial org, bucket, and admin token from `.env`.
+
+Supported Influx bootstrap variables:
+
+- `DATA_HUB_INFLUX_URL`
+- `DATA_HUB_INFLUX_ORG`
+- `DATA_HUB_INFLUX_BUCKET`
+- `DATA_HUB_INFLUX_TOKEN`
+- `DATA_HUB_INFLUX_ADMIN_USERNAME`
+- `DATA_HUB_INFLUX_ADMIN_PASSWORD`
+
+Important behavior:
+
+- changing those values later does not reconfigure an already-initialized InfluxDB volume
+- if the volume was initialized with the wrong token, org, or bucket, `data_hub` will now fail fast at startup with a clear bootstrap error
+- for an early-stage clean reset, remove only the InfluxDB volume and start the stack again
+
+Use [`docs/influxdb-bootstrap.md`](/ssd2/Gaian/Workspace/data_hub/docs/influxdb-bootstrap.md) for the exact bootstrap, verification, and reset steps.
 
 ## Why known_sites May Be Greater Than 0
 

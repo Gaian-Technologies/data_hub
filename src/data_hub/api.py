@@ -56,6 +56,7 @@ def build_router() -> APIRouter:
         return HealthResponse(
             status="ok",
             mqtt_connected=runtime.mqtt_service.is_connected,
+            influx_ready=runtime.influx_writer.is_ready,
             known_sites=await runtime.known_site_count(),
         )
 

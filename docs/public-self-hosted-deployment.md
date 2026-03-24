@@ -39,6 +39,7 @@ This repo now includes public deployment helpers for the Route 53 + host Nginx p
 - [`certs/production/README.md`](/ssd2/Gaian/Workspace/data_hub/certs/production/README.md)
 - [`scripts/reload_public_tls.sh`](/ssd2/Gaian/Workspace/data_hub/scripts/reload_public_tls.sh)
 - [`docs/host-nginx-certbot-route53.md`](/ssd2/Gaian/Workspace/data_hub/docs/host-nginx-certbot-route53.md)
+- [`docs/influxdb-bootstrap.md`](/ssd2/Gaian/Workspace/data_hub/docs/influxdb-bootstrap.md)
 
 ## Recommended Default Shape
 
@@ -131,10 +132,20 @@ Internal-only values that matter for the public broker path:
 - `DATA_HUB_EMQX_API_URL`
 - all remaining admin, MQTT, and InfluxDB secrets
 
+InfluxDB remains private and internal-only in this deployment shape:
+
+- keep `DATA_HUB_INFLUX_URL` pointed at the Docker-internal service, usually `http://influxdb:8086`
+- do not create a public subdomain for InfluxDB
+- do not terminate public TLS for InfluxDB
+- do not forward `8086/tcp` through the router or host firewall
+
 Some container-only settings are now derived in Docker Compose instead of repeated in `.env`:
 
 - `EMQX_DASHBOARD__DEFAULT_USERNAME` derives from `DATA_HUB_EMQX_API_USERNAME`
 - `EMQX_DASHBOARD__DEFAULT_PASSWORD` derives from `DATA_HUB_EMQX_API_PASSWORD`
+- `DOCKER_INFLUXDB_INIT_MODE` is fixed to `setup`
+- `DOCKER_INFLUXDB_INIT_USERNAME` derives from `DATA_HUB_INFLUX_ADMIN_USERNAME`
+- `DOCKER_INFLUXDB_INIT_PASSWORD` derives from `DATA_HUB_INFLUX_ADMIN_PASSWORD`
 - `DOCKER_INFLUXDB_INIT_ORG` derives from `DATA_HUB_INFLUX_ORG`
 - `DOCKER_INFLUXDB_INIT_BUCKET` derives from `DATA_HUB_INFLUX_BUCKET`
 - `DOCKER_INFLUXDB_INIT_ADMIN_TOKEN` derives from `DATA_HUB_INFLUX_TOKEN`
