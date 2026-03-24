@@ -17,6 +17,25 @@ Either remove the conflicting services or isolate this deployment from them befo
 Use this alongside
 [`docs/public-self-hosted-deployment.md`](/ssd2/Gaian/Workspace/data_hub/docs/public-self-hosted-deployment.md).
 
+## Architecture Summary
+
+This host-side architecture is used because the current `data_hub` system exposes two different public protocols:
+
+- HTTPS for Home Assistant enrollment against the Hub API
+- MQTT over TLS for the ongoing telemetry and command channel
+
+This repo keeps the Hub API itself bound to `127.0.0.1:8000`, so a host reverse proxy is the cleanest way to publish it on `https://hub.<domain>` without exposing the backend port directly.
+EMQX already terminates MQTT TLS itself, so the broker can stay separate on `mqtt.<domain>:8883`.
+
+Each host-side component has a narrow role:
+
+- Nginx publishes `hub.<domain>:443` and proxies only the public Hub API paths to `127.0.0.1:8000`
+- Certbot obtains and renews publicly trusted TLS certificates
+- the Route 53 DNS plugin lets Certbot complete ACME DNS-01 validation without opening port `80`
+- Route 53 provides the public DNS names that point at the local machine
+
+This shape was chosen because it fits the current codebase, keeps the public API and broker clearly separated, and minimizes public exposure to only `443` and `8883`.
+
 ## 1. Host Package Install And DNS Prep
 
 On a fresh Ubuntu host, install the required packages first:
