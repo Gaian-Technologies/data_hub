@@ -98,6 +98,16 @@ Expected shape:
 
 `known_sites` is the count of persisted enrolled sites, not only currently connected sites.
 
+Follow logs for everything (emqx, datahub, influxdb):
+```bash
+cd data_hub
+docker compose logs -f 
+```
+or for something specific (e.g emqx MQTT broker):
+```bash
+docker compose logs -f emqx
+```
+
 ## Create An Enrollment Token
 
 Admin invite issuance stays private. Run it against the local backend using the admin bearer token from `.env`:
