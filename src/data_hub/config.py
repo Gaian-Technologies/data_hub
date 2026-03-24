@@ -35,8 +35,6 @@ class Settings:
     admin_token: str
     mqtt_host: str
     mqtt_port: int
-    mqtt_public_host: str
-    mqtt_public_port: int
     mqtt_transport: str
     mqtt_topic_prefix: str
     mqtt_client_id: str
@@ -57,7 +55,7 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
-        mqtt_host = os.getenv("DATA_HUB_MQTT_HOST", "emqx")
+        mqtt_host = os.getenv("DATA_HUB_MQTT_HOST", DEFAULT_PUBLIC_MQTT_HOST).strip()
         mqtt_port = _get_int("DATA_HUB_MQTT_PORT", 8883)
         return cls(
             bind_host=os.getenv("DATA_HUB_BIND_HOST", "0.0.0.0"),
@@ -66,8 +64,6 @@ class Settings:
             admin_token=_get_required("DATA_HUB_ADMIN_TOKEN"),
             mqtt_host=mqtt_host,
             mqtt_port=mqtt_port,
-            mqtt_public_host=os.getenv("DATA_HUB_MQTT_PUBLIC_HOST", DEFAULT_PUBLIC_MQTT_HOST).strip(),
-            mqtt_public_port=_get_int("DATA_HUB_MQTT_PUBLIC_PORT", mqtt_port),
             mqtt_transport=os.getenv("DATA_HUB_MQTT_TRANSPORT", "tcp"),
             mqtt_topic_prefix=os.getenv("DATA_HUB_MQTT_TOPIC_PREFIX", "ha_telemetry/v1").strip("/"),
             mqtt_client_id=os.getenv("DATA_HUB_MQTT_CLIENT_ID", "data_hub"),
@@ -101,10 +97,10 @@ class Settings:
         return self.public_api_url
 
     def resolve_public_mqtt_host(self, request_base_url: str | None = None) -> str:
-        if self.mqtt_public_host != DEFAULT_PUBLIC_MQTT_HOST:
-            return self.mqtt_public_host
+        if self.mqtt_host != DEFAULT_PUBLIC_MQTT_HOST:
+            return self.mqtt_host
         if request_base_url:
             parsed = urlparse(request_base_url)
             if parsed.hostname:
                 return parsed.hostname
-        return self.mqtt_public_host
+        return self.mqtt_host

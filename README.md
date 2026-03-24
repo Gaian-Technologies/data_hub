@@ -55,10 +55,10 @@ These values are given back to Home Assistant during enrollment and must describ
 - `DATA_HUB_PUBLIC_API_URL`
   - Public HTTP API URL for data_hub
   - Example: `https://hub.example.com`
-- `DATA_HUB_MQTT_PUBLIC_HOST`
+- `DATA_HUB_MQTT_HOST`
   - Public MQTT broker hostname returned to Home Assistant
   - Example: `mqtt.example.com`
-- `DATA_HUB_MQTT_PUBLIC_PORT`
+- `DATA_HUB_MQTT_PORT`
   - Public MQTT broker port returned to Home Assistant
   - Example: `8883`
 
@@ -66,12 +66,6 @@ These values are given back to Home Assistant during enrollment and must describ
 
 These are only used inside the data_hub deployment and should not be exposed publicly.
 
-- `DATA_HUB_MQTT_HOST`
-  - Internal hostname that data_hub itself uses to reach EMQX
-  - In Docker Compose this is usually `emqx`
-  - For a public TLS broker certificate, set this to the same hostname as the broker certificate and make sure that name also resolves from inside the Docker network
-- `DATA_HUB_MQTT_PORT`
-  - Internal broker port used by data_hub itself
 - `DATA_HUB_EMQX_API_URL`
   - Internal EMQX management API URL used by data_hub to create and rotate MQTT users
   - In Docker Compose this is usually `http://emqx:18083/api/v5`

@@ -40,21 +40,29 @@ Then replace the placeholder values in `.env`, especially:
 
 - `DATA_HUB_PUBLIC_API_URL`
 - `DATA_HUB_MQTT_HOST`
-- `DATA_HUB_MQTT_PUBLIC_HOST`
 - `DATA_HUB_ADMIN_TOKEN`
 - `DATA_HUB_MQTT_PASSWORD`
 - `DATA_HUB_EMQX_API_PASSWORD`
 - `DATA_HUB_INFLUX_TOKEN`
+- `DOCKER_INFLUXDB_INIT_PASSWORD`
+- `DOCKER_INFLUXDB_INIT_USERNAME`
 - all remaining placeholder passwords
 
 Keep these public deployment defaults:
 
 - `DATA_HUB_MQTT_HOST=mqtt.<domain>`
-- `DATA_HUB_MQTT_PUBLIC_HOST=mqtt.<domain>`
 - `DATA_HUB_MQTT_TLS_CA_CERT=`
 - `DATA_HUB_EMQX_TLS_CERTFILE=/opt/emqx/certs/production/server/fullchain.pem`
 - `DATA_HUB_EMQX_TLS_KEYFILE=/opt/emqx/certs/production/server/privkey.pem`
 - `DATA_HUB_EMQX_TLS_CACERTFILE=/opt/emqx/certs/production/ca/ca.crt`
+
+These values are intentionally no longer repeated in `.env`; Docker Compose derives them from the canonical settings above:
+
+- `EMQX_DASHBOARD__DEFAULT_USERNAME`
+- `EMQX_DASHBOARD__DEFAULT_PASSWORD`
+- `DOCKER_INFLUXDB_INIT_ORG`
+- `DOCKER_INFLUXDB_INIT_BUCKET`
+- `DOCKER_INFLUXDB_INIT_ADMIN_TOKEN`
 
 ## 3. Nginx Public Vhost
 

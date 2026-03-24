@@ -112,9 +112,9 @@ Public-facing values returned to Home Assistant:
 
 - `DATA_HUB_PUBLIC_API_URL`
   - set to `https://hub.example.com`
-- `DATA_HUB_MQTT_PUBLIC_HOST`
+- `DATA_HUB_MQTT_HOST`
   - set to `mqtt.example.com`
-- `DATA_HUB_MQTT_PUBLIC_PORT`
+- `DATA_HUB_MQTT_PORT`
   - usually `8883`
 - `DATA_HUB_MQTT_TRANSPORT`
   - keep `tcp` with the current EMQX config
@@ -123,8 +123,6 @@ Public-facing values returned to Home Assistant:
 
 Internal-only values that matter for the public broker path:
 
-- `DATA_HUB_MQTT_HOST`
-  - set to the same hostname as the public broker certificate, for example `mqtt.example.com`
 - `DATA_HUB_MQTT_TLS_CA_CERT`
   - leave empty when using a publicly trusted broker certificate
 - `DATA_HUB_EMQX_TLS_CACERTFILE`
@@ -133,11 +131,20 @@ Internal-only values that matter for the public broker path:
 - `DATA_HUB_EMQX_API_URL`
 - all remaining admin, MQTT, and InfluxDB secrets
 
+Some container-only settings are now derived in Docker Compose instead of repeated in `.env`:
+
+- `EMQX_DASHBOARD__DEFAULT_USERNAME` derives from `DATA_HUB_EMQX_API_USERNAME`
+- `EMQX_DASHBOARD__DEFAULT_PASSWORD` derives from `DATA_HUB_EMQX_API_PASSWORD`
+- `DOCKER_INFLUXDB_INIT_ORG` derives from `DATA_HUB_INFLUX_ORG`
+- `DOCKER_INFLUXDB_INIT_BUCKET` derives from `DATA_HUB_INFLUX_BUCKET`
+- `DOCKER_INFLUXDB_INIT_ADMIN_TOKEN` derives from `DATA_HUB_INFLUX_TOKEN`
+
 Important:
 
-- when EMQX presents a public certificate for `mqtt.example.com`, `data_hub` should also connect to `mqtt.example.com`, not `emqx`
+- `DATA_HUB_MQTT_HOST` is the one canonical broker hostname for both Home Assistant and `data_hub`
+- when EMQX presents a public certificate for `mqtt.example.com`, `data_hub` should also connect to `mqtt.example.com`
 - otherwise `data_hub` will fail TLS hostname verification against the broker certificate
-- the included Compose file gives the EMQX container a Docker network alias matching `DATA_HUB_MQTT_PUBLIC_HOST`, so `data_hub` can resolve the same public hostname internally without hairpin NAT
+- the included Compose file gives the EMQX container a Docker network alias matching `DATA_HUB_MQTT_HOST`, so `data_hub` can resolve the same public hostname internally without hairpin NAT
 
 ## Certificate Layout
 

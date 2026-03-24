@@ -5,13 +5,15 @@ services:
     env_file:
       - .env
     environment:
+      EMQX_DASHBOARD__DEFAULT_USERNAME: "${DATA_HUB_EMQX_API_USERNAME}"
+      EMQX_DASHBOARD__DEFAULT_PASSWORD: "${DATA_HUB_EMQX_API_PASSWORD}"
       EMQX_LISTENERS__SSL__DEFAULT__SSL_OPTIONS__CACERTFILE: "${DATA_HUB_EMQX_TLS_CACERTFILE:-/opt/emqx/certs/generated/ca/ca.crt}"
       EMQX_LISTENERS__SSL__DEFAULT__SSL_OPTIONS__CERTFILE: "${DATA_HUB_EMQX_TLS_CERTFILE:-/opt/emqx/certs/generated/server/server.crt}"
       EMQX_LISTENERS__SSL__DEFAULT__SSL_OPTIONS__KEYFILE: "${DATA_HUB_EMQX_TLS_KEYFILE:-/opt/emqx/certs/generated/server/server.key}"
     networks:
       default:
         aliases:
-          - "${DATA_HUB_MQTT_PUBLIC_HOST}"
+          - "${DATA_HUB_MQTT_HOST}"
     ports:
       - "8883:8883"
       - "127.0.0.1:18083:18083"
@@ -26,6 +28,10 @@ services:
     restart: unless-stopped
     env_file:
       - .env
+    environment:
+      DOCKER_INFLUXDB_INIT_ORG: "${DATA_HUB_INFLUX_ORG}"
+      DOCKER_INFLUXDB_INIT_BUCKET: "${DATA_HUB_INFLUX_BUCKET}"
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: "${DATA_HUB_INFLUX_TOKEN}"
     ports:
       - "127.0.0.1:8086:8086"
     volumes:
