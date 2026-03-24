@@ -57,12 +57,12 @@ class MqttService:
         await asyncio.to_thread(self._disconnect_sync)
 
     async def publish_desired(self, desired: DesiredConfig) -> None:
-        payload = desired.model_dump(mode="json")
+        payload = desired.model_dump(mode="json", by_alias=True)
         await self.publish_json(desired_topic(self._settings.mqtt_topic_prefix, desired.site_id), payload, retain=True)
         await self._event_bus.publish("desired_config", payload)
 
     async def publish_command(self, command: CommandRequest) -> None:
-        payload = command.model_dump(mode="json")
+        payload = command.model_dump(mode="json", by_alias=True)
         await self.publish_json(
             command_request_topic(self._settings.mqtt_topic_prefix, command.site_id),
             payload,
@@ -88,21 +88,14 @@ class MqttService:
         await asyncio.to_thread(self._publish_sync, topic, raw_payload, qos, retain)
 
     def _build_client(self) -> mqtt.Client:
-        transport = self._settings.mqtt_transport
-        if transport not in {"tcp", "websockets"}:
-            raise RuntimeError(f"Unsupported MQTT transport: {transport}")
-
         client = mqtt.Client(
             callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
             client_id=self._settings.mqtt_client_id,
             protocol=mqtt.MQTTv5,
-            transport=transport,
+            transport="tcp",
         )
         client.enable_logger(LOGGER)
-        context = ssl.create_default_context()
-        if self._settings.mqtt_tls_ca_cert:
-            context.load_verify_locations(cafile=self._settings.mqtt_tls_ca_cert)
-        client.tls_set_context(context)
+        client.tls_set_context(ssl.create_default_context())
         client.tls_insecure_set(False)
         client.username_pw_set(self._settings.mqtt_username, self._settings.mqtt_password)
         client.on_connect = self._on_connect
@@ -220,25 +213,25 @@ class MqttService:
                 telemetry = TelemetryBatch.model_validate_json(raw_message)
                 await self._state_store.record_telemetry(telemetry)
                 await self._influx_writer.write_telemetry(telemetry)
-                await self._event_bus.publish("telemetry", telemetry.model_dump(mode="json"))
+                await self._event_bus.publish("telemetry", telemetry.model_dump(mode="json", by_alias=True))
                 return
 
             if channel == "reported":
                 reported = ReportedState.model_validate_json(raw_message)
                 await self._state_store.record_reported(reported)
-                await self._event_bus.publish("reported_state", reported.model_dump(mode="json"))
+                await self._event_bus.publish("reported_state", reported.model_dump(mode="json", by_alias=True))
                 return
 
             if channel == "heartbeat":
                 heartbeat = Heartbeat.model_validate_json(raw_message)
                 await self._state_store.record_heartbeat(heartbeat)
-                await self._event_bus.publish("heartbeat", heartbeat.model_dump(mode="json"))
+                await self._event_bus.publish("heartbeat", heartbeat.model_dump(mode="json", by_alias=True))
                 return
 
             if channel == "commands/ack":
                 ack = CommandAck.model_validate_json(raw_message)
                 await self._state_store.record_command_ack(ack)
-                await self._event_bus.publish("command_ack", ack.model_dump(mode="json"))
+                await self._event_bus.publish("command_ack", ack.model_dump(mode="json", by_alias=True))
                 return
 
             LOGGER.warning("Ignoring unhandled channel %s for topic %s", channel, topic)

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import base64
 import hashlib
+import hmac
 import secrets
 
 
@@ -8,11 +10,7 @@ def hash_secret(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
-def generate_password() -> str:
-    return secrets.token_urlsafe(32)
-
-
-def generate_invite_code() -> str:
+def generate_enrollment_token() -> str:
     raw = secrets.token_hex(12).upper()
     return "-".join(raw[index : index + 6] for index in range(0, len(raw), 6))
 
@@ -52,3 +50,12 @@ def generate_site_id(prefix: str = "site") -> str:
     suffix = secrets.token_hex(4)
     site_id = f"{normalized_prefix}-{suffix}"
     return site_id[:64]
+
+
+def derive_site_password(secret: str, site_id: str, credential_version: int) -> str:
+    if credential_version < 1:
+        raise ValueError("credential_version must be at least 1")
+    normalized_site_id = normalize_site_id(site_id)
+    message = f"{normalized_site_id}:{credential_version}".encode("utf-8")
+    digest = hmac.new(secret.encode("utf-8"), message, hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")

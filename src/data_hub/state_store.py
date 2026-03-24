@@ -157,7 +157,7 @@ class StateStore:
         self._path.parent.mkdir(parents=True, exist_ok=True)
         payload = {
             "desired_configs": {
-                site_id: config.model_dump(mode="json")
+                site_id: config.model_dump(mode="json", by_alias=True)
                 for site_id, config in self._desired_configs.items()
             }
         }

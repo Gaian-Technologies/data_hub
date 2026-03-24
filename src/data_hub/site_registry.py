@@ -2,17 +2,17 @@ from __future__ import annotations
 
 import asyncio
 from datetime import timedelta
-import sqlite3
 from pathlib import Path
+import sqlite3
 
 from .config import Settings
 from .models import InviteCreateRequest, InviteIssueResponse, InviteRecord, SiteRegistration
 from .protocol import utcnow
-from .security import generate_invite_code, hash_secret, normalize_site_id
+from .security import generate_enrollment_token, hash_secret, normalize_site_id
 
 
 class InviteValidationError(Exception):
-    """Raised when an invite code is invalid or cannot be used."""
+    """Raised when an enrollment token is invalid or cannot be used."""
 
 
 class SiteRegistrationError(Exception):
@@ -32,8 +32,8 @@ class SiteRegistry:
         await asyncio.to_thread(self._initialize)
 
     async def create_invite(self, request: InviteCreateRequest) -> InviteIssueResponse:
-        invite_code = generate_invite_code()
-        invite_id = hash_secret(f"{invite_code}:{utcnow().isoformat()}")[:24]
+        enrollment_token = generate_enrollment_token()
+        invite_id = hash_secret(f"{enrollment_token}:{utcnow().isoformat()}")[:24]
         created_at = utcnow()
         expires_at = (
             created_at + timedelta(hours=request.expires_in_hours)
@@ -42,7 +42,7 @@ class SiteRegistry:
         )
         payload = InviteIssueResponse(
             invite_id=invite_id,
-            enrollment_token=invite_code,
+            enrollment_token=enrollment_token,
             note=request.note.strip(),
             max_uses=request.max_uses,
             used_count=0,
@@ -85,6 +85,7 @@ class SiteRegistry:
         *,
         site_id: str,
         mqtt_username: str,
+        credential_version: int,
         commands_allowed: bool,
         invite_id: str | None,
     ) -> SiteRegistration:
@@ -93,6 +94,7 @@ class SiteRegistry:
         registration = SiteRegistration(
             site_id=normalized_site_id,
             mqtt_username=mqtt_username,
+            credential_version=credential_version,
             commands_allowed=commands_allowed,
             created_at=now,
             updated_at=now,
@@ -136,6 +138,24 @@ class SiteRegistry:
             await asyncio.to_thread(self._revoke_site_sync, site.site_id, revoked_at.isoformat())
         return site.model_copy(update={"revoked_at": revoked_at, "updated_at": revoked_at})
 
+    async def rotate_site_credentials(self, site_id: str) -> SiteRegistration:
+        site = await self.require_site(site_id)
+        rotated_at = utcnow()
+        rotated = site.model_copy(
+            update={
+                "credential_version": site.credential_version + 1,
+                "updated_at": rotated_at,
+            }
+        )
+        async with self._lock:
+            await asyncio.to_thread(
+                self._rotate_site_credentials_sync,
+                rotated.site_id,
+                rotated.credential_version,
+                rotated.updated_at.isoformat(),
+            )
+        return rotated
+
     async def touch_site(self, site_id: str) -> None:
         updated_at = utcnow().isoformat()
         async with self._lock:
@@ -165,6 +185,7 @@ class SiteRegistry:
                 CREATE TABLE IF NOT EXISTS sites (
                     site_id TEXT PRIMARY KEY,
                     mqtt_username TEXT NOT NULL UNIQUE,
+                    credential_version INTEGER NOT NULL DEFAULT 1,
                     commands_allowed INTEGER NOT NULL DEFAULT 0,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
@@ -173,6 +194,14 @@ class SiteRegistry:
                 )
                 """
             )
+            columns = {
+                row[1]
+                for row in connection.execute("PRAGMA table_info(sites)").fetchall()
+            }
+            if "credential_version" not in columns:
+                connection.execute(
+                    "ALTER TABLE sites ADD COLUMN credential_version INTEGER NOT NULL DEFAULT 1"
+                )
             connection.commit()
 
     def _connect(self) -> sqlite3.Connection:
@@ -244,16 +273,18 @@ class SiteRegistry:
                 INSERT INTO sites (
                     site_id,
                     mqtt_username,
+                    credential_version,
                     commands_allowed,
                     created_at,
                     updated_at,
                     revoked_at,
                     invite_id
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     registration.site_id,
                     registration.mqtt_username,
+                    registration.credential_version,
                     int(registration.commands_allowed),
                     registration.created_at.isoformat(),
                     registration.updated_at.isoformat(),
@@ -267,7 +298,7 @@ class SiteRegistry:
         with self._connect() as connection:
             row = connection.execute(
                 """
-                SELECT site_id, mqtt_username, commands_allowed, created_at, updated_at, revoked_at, invite_id
+                SELECT site_id, mqtt_username, credential_version, commands_allowed, created_at, updated_at, revoked_at, invite_id
                 FROM sites
                 WHERE site_id = ?
                 """,
@@ -279,9 +310,9 @@ class SiteRegistry:
         with self._connect() as connection:
             rows = connection.execute(
                 """
-                SELECT site_id, mqtt_username, commands_allowed, created_at, updated_at, revoked_at, invite_id
+                SELECT site_id, mqtt_username, credential_version, commands_allowed, created_at, updated_at, revoked_at, invite_id
                 FROM sites
-                ORDER BY created_at ASC
+                ORDER BY site_id ASC
                 """
             ).fetchall()
         return [self._row_to_site(row) for row in rows if row is not None]
@@ -295,6 +326,18 @@ class SiteRegistry:
                 WHERE site_id = ?
                 """,
                 (revoked_at, revoked_at, site_id),
+            )
+            connection.commit()
+
+    def _rotate_site_credentials_sync(self, site_id: str, credential_version: int, updated_at: str) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                UPDATE sites
+                SET credential_version = ?, updated_at = ?
+                WHERE site_id = ?
+                """,
+                (credential_version, updated_at, site_id),
             )
             connection.commit()
 
@@ -331,6 +374,7 @@ class SiteRegistry:
         return {
             "site_id": row["site_id"],
             "mqtt_username": row["mqtt_username"],
+            "credential_version": row["credential_version"],
             "commands_allowed": bool(row["commands_allowed"]),
             "created_at": row["created_at"],
             "updated_at": row["updated_at"],

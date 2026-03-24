@@ -13,11 +13,12 @@ from .models import (
     InviteCreateRequest,
     InviteIssueResponse,
     SiteCredentialRotationResponse,
+    SiteRegistration,
     SiteStatus,
 )
 from .mqtt_service import MqttService
 from .protocol import utcnow
-from .security import generate_password, generate_site_id, normalize_site_id
+from .security import derive_site_password, generate_site_id, normalize_site_id
 from .site_registry import InviteValidationError, SiteRegistry, SiteRegistrationError
 from .state_store import StateStore
 
@@ -42,6 +43,7 @@ class HubRuntime:
         await self.state_store.load()
         await self.emqx_admin.start()
         await self.emqx_admin.ensure_user(self.settings.mqtt_username, self.settings.mqtt_password)
+        await self._ensure_site_users()
         await self.influx_writer.start()
         await self.mqtt_service.start()
 
@@ -53,43 +55,39 @@ class HubRuntime:
     async def issue_invite(self, request: InviteCreateRequest) -> InviteIssueResponse:
         return await self.site_registry.create_invite(request)
 
-    async def enroll_site(
-        self,
-        request: EnrollmentRequest,
-        *,
-        request_base_url: str | None = None,
-    ) -> EnrollmentResponse:
+    async def enroll_site(self, request: EnrollmentRequest) -> EnrollmentResponse:
         invite = await self.site_registry.get_invite_for_enrollment(request.enrollment_token)
         requested_site_id = normalize_site_id(request.site_id) if request.site_id else None
         existing_site = await self.site_registry.get_site(requested_site_id) if requested_site_id else None
 
         if existing_site is not None and existing_site.revoked_at is None:
-            password = generate_password()
-            await self.emqx_admin.ensure_user(existing_site.mqtt_username, password)
+            rotated_site = await self.site_registry.rotate_site_credentials(existing_site.site_id)
+            password = self._site_password(rotated_site)
+            await self.emqx_admin.ensure_user(rotated_site.mqtt_username, password)
             await self.site_registry.mark_invite_used(invite.invite_id)
-            await self.site_registry.touch_site(existing_site.site_id)
             desired = await self.state_store.ensure_default_desired(
-                existing_site.site_id,
-                commands_enabled=existing_site.commands_allowed,
+                rotated_site.site_id,
+                commands_enabled=rotated_site.commands_allowed,
             )
             if desired is not None and self.mqtt_service.is_connected:
                 await self.mqtt_service.publish_desired(desired)
             return self._build_enrollment_response(
-                site_id=existing_site.site_id,
-                mqtt_username=existing_site.mqtt_username,
+                site_id=rotated_site.site_id,
+                mqtt_username=rotated_site.mqtt_username,
                 mqtt_password=password,
-                commands_allowed=existing_site.commands_allowed,
-                request_base_url=request_base_url,
+                commands_allowed=rotated_site.commands_allowed,
             )
 
         site_id = requested_site_id or await self._generate_unique_site_id()
-        password = generate_password()
+        credential_version = 1
+        password = derive_site_password(self.settings.site_credential_secret, site_id, credential_version)
         await self.emqx_admin.ensure_user(site_id, password)
 
         try:
             site = await self.site_registry.create_site(
                 site_id=site_id,
                 mqtt_username=site_id,
+                credential_version=credential_version,
                 commands_allowed=invite.commands_allowed,
                 invite_id=invite.invite_id,
             )
@@ -110,14 +108,12 @@ class HubRuntime:
             mqtt_username=site.mqtt_username,
             mqtt_password=password,
             commands_allowed=site.commands_allowed,
-            request_base_url=request_base_url,
         )
 
     async def rotate_site_credentials(self, site_id: str) -> SiteCredentialRotationResponse:
-        site = await self.site_registry.require_site(site_id)
-        password = generate_password()
+        site = await self.site_registry.rotate_site_credentials(site_id)
+        password = self._site_password(site)
         await self.emqx_admin.ensure_user(site.mqtt_username, password)
-        await self.site_registry.touch_site(site.site_id)
         return SiteCredentialRotationResponse(
             site_id=site.site_id,
             mqtt_username=site.mqtt_username,
@@ -137,7 +133,7 @@ class HubRuntime:
         site = await self.site_registry.require_site(site_id)
         if patch.commands_enabled and not site.commands_allowed:
             raise SiteRegistrationError("commands_not_allowed_for_site")
-        desired = await self.state_store.update_desired(site.site_id, patch)
+        desired = await self.state_store.update_desired(site_id, patch)
         if self.mqtt_service.is_connected:
             await self.mqtt_service.publish_desired(desired)
         return desired
@@ -173,6 +169,19 @@ class HubRuntime:
             if await self.site_registry.get_site(site_id) is None:
                 return site_id
 
+    async def _ensure_site_users(self) -> None:
+        for site in await self.site_registry.list_sites():
+            if site.revoked_at is not None:
+                continue
+            await self.emqx_admin.ensure_user(site.mqtt_username, self._site_password(site))
+
+    def _site_password(self, site: SiteRegistration) -> str:
+        return derive_site_password(
+            self.settings.site_credential_secret,
+            site.site_id,
+            site.credential_version,
+        )
+
     def _build_enrollment_response(
         self,
         *,
@@ -180,16 +189,15 @@ class HubRuntime:
         mqtt_username: str,
         mqtt_password: str,
         commands_allowed: bool,
-        request_base_url: str | None,
     ) -> EnrollmentResponse:
         return EnrollmentResponse(
             site_id=site_id,
-            mqtt_host=self.settings.resolve_public_mqtt_host(request_base_url),
+            mqtt_host=self.settings.resolve_public_mqtt_host(),
             mqtt_port=self.settings.mqtt_port,
-            mqtt_transport=self.settings.mqtt_transport,
+            mqtt_transport="tcp",
             mqtt_topic_prefix=self.settings.mqtt_topic_prefix,
             mqtt_username=mqtt_username,
             mqtt_password=mqtt_password,
-            hub_url=self.settings.resolve_public_api_url(request_base_url),
+            hub_url=self.settings.resolve_public_api_url(),
             commands_allowed=commands_allowed,
         )

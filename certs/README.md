@@ -1,36 +1,20 @@
 # Certificates
 
-This directory intentionally keeps runtime certificate material out of git.
+This repo now supports one certificate layout for the production-style deployment path.
 
-There are now two distinct layouts:
+The broker certificate served by EMQX lives under [`certs/production/README.md`](/ssd2/Gaian/Workspace/data_hub/certs/production/README.md):
 
-- `certs/generated/` for development and local/Tailscale testing
-- `certs/production/` for the public/self-hosted deployment path
-
-`certs/generated/` is dev-only. The development certificate generator deletes
-and recreates that directory every time it runs.
-
-For local development and self-hosted testing with a private CA, use:
-
-    python3 ../scripts/generate_dev_certs.py mqtt.example.com
-
-The generated layout is:
-
-    certs/generated/
+    certs/production/
       ca/
         ca.crt
-        ca.key
       server/
-        server.crt
-        server.key
+        fullchain.pem
+        privkey.pem
 
-The generated server certificate always includes SANs for localhost, emqx,
-and 127.0.0.1, plus the primary DNS name or IP you pass on the command line.
+Notes:
 
-For public deployment, do not place your real broker certificate under
-`certs/generated/`.
-
-Instead, use the stable layout documented in
-[`certs/production/README.md`](/ssd2/Gaian/Workspace/data_hub/certs/production/README.md)
-and the sync/reload workflow documented in
-[`docs/host-nginx-certbot-route53.md`](/ssd2/Gaian/Workspace/data_hub/docs/host-nginx-certbot-route53.md).
+- `server/fullchain.pem` is the public certificate chain for `mqtt.<domain>`.
+- `server/privkey.pem` is the matching private key.
+- `ca/ca.crt` may be left empty for the current one-way TLS listener configuration.
+- the repo-provided [`scripts/reload_public_tls.sh`](/ssd2/Gaian/Workspace/data_hub/scripts/reload_public_tls.sh) helper copies the current Certbot broker certificate into this layout and restarts EMQX.
+- the Hub API certificate is not stored here; host Nginx reads that certificate directly from the Certbot live path.

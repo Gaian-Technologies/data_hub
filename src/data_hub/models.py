@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .protocol import (
     COMMAND_ACK_SCHEMA,
@@ -14,9 +14,16 @@ from .protocol import (
     TELEMETRY_SCHEMA,
 )
 
+STRICT_MODEL_CONFIG = ConfigDict(extra="forbid")
+PROTOCOL_MODEL_CONFIG = ConfigDict(extra="forbid", populate_by_name=True)
+
+
+def _schema_field(schema_name: str):
+    return Field(default=schema_name, alias="schema", serialization_alias="schema")
+
 
 class TelemetryRecord(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT_MODEL_CONFIG
 
     entity_id: str
     state: str
@@ -27,9 +34,9 @@ class TelemetryRecord(BaseModel):
 
 
 class TelemetryBatch(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = PROTOCOL_MODEL_CONFIG
 
-    schema: Literal[TELEMETRY_SCHEMA] = TELEMETRY_SCHEMA
+    message_schema: Literal[TELEMETRY_SCHEMA] = _schema_field(TELEMETRY_SCHEMA)
     site_id: str
     message_id: str
     sent_at: datetime
@@ -40,9 +47,9 @@ class TelemetryBatch(BaseModel):
 
 
 class DesiredConfig(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = PROTOCOL_MODEL_CONFIG
 
-    schema: Literal[DESIRED_SCHEMA] = DESIRED_SCHEMA
+    message_schema: Literal[DESIRED_SCHEMA] = _schema_field(DESIRED_SCHEMA)
     site_id: str
     config_version: int
     enabled: bool
@@ -60,7 +67,7 @@ class DesiredConfig(BaseModel):
 
 
 class DesiredConfigPatch(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT_MODEL_CONFIG
 
     enabled: bool | None = None
     commands_enabled: bool | None = None
@@ -76,9 +83,9 @@ class DesiredConfigPatch(BaseModel):
 
 
 class ReportedState(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = PROTOCOL_MODEL_CONFIG
 
-    schema: Literal[REPORTED_SCHEMA] = REPORTED_SCHEMA
+    message_schema: Literal[REPORTED_SCHEMA] = _schema_field(REPORTED_SCHEMA)
     site_id: str
     connected: bool
     selected_entities: list[str]
@@ -92,9 +99,9 @@ class ReportedState(BaseModel):
 
 
 class Heartbeat(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = PROTOCOL_MODEL_CONFIG
 
-    schema: Literal[HEARTBEAT_SCHEMA] = HEARTBEAT_SCHEMA
+    message_schema: Literal[HEARTBEAT_SCHEMA] = _schema_field(HEARTBEAT_SCHEMA)
     site_id: str
     connected: bool
     telemetry_enabled: bool
@@ -104,9 +111,9 @@ class Heartbeat(BaseModel):
 
 
 class CommandRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = PROTOCOL_MODEL_CONFIG
 
-    schema: Literal[COMMAND_REQUEST_SCHEMA] = COMMAND_REQUEST_SCHEMA
+    message_schema: Literal[COMMAND_REQUEST_SCHEMA] = _schema_field(COMMAND_REQUEST_SCHEMA)
     site_id: str
     command_id: str
     entity_id: str
@@ -123,7 +130,7 @@ class CommandRequest(BaseModel):
 
 
 class CommandDispatchRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT_MODEL_CONFIG
 
     entity_id: str
     service: str
@@ -138,9 +145,9 @@ class CommandDispatchRequest(BaseModel):
 
 
 class CommandAck(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = PROTOCOL_MODEL_CONFIG
 
-    schema: Literal[COMMAND_ACK_SCHEMA] = COMMAND_ACK_SCHEMA
+    message_schema: Literal[COMMAND_ACK_SCHEMA] = _schema_field(COMMAND_ACK_SCHEMA)
     site_id: str
     command_id: str
     entity_id: str
@@ -151,7 +158,7 @@ class CommandAck(BaseModel):
 
 
 class EventEnvelope(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT_MODEL_CONFIG
 
     event_type: str
     emitted_at: datetime
@@ -159,10 +166,11 @@ class EventEnvelope(BaseModel):
 
 
 class SiteRegistration(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT_MODEL_CONFIG
 
     site_id: str
     mqtt_username: str
+    credential_version: int = 1
     commands_allowed: bool = False
     created_at: datetime
     updated_at: datetime
@@ -171,7 +179,7 @@ class SiteRegistration(BaseModel):
 
 
 class InviteRecord(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT_MODEL_CONFIG
 
     invite_id: str
     note: str = ""
@@ -185,7 +193,7 @@ class InviteRecord(BaseModel):
 
 
 class InviteCreateRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT_MODEL_CONFIG
 
     note: str = ""
     max_uses: int | None = 1
@@ -205,19 +213,19 @@ class InviteIssueResponse(InviteRecord):
 
 
 class EnrollmentRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT_MODEL_CONFIG
 
-    enrollment_token: str = Field(validation_alias=AliasChoices("enrollment_token", "invite_code"))
+    enrollment_token: str
     site_id: str | None = None
 
 
 class EnrollmentResponse(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT_MODEL_CONFIG
 
     site_id: str
     mqtt_host: str
     mqtt_port: int
-    mqtt_transport: Literal["tcp", "websockets"] = "tcp"
+    mqtt_transport: Literal["tcp"] = "tcp"
     mqtt_topic_prefix: str
     mqtt_username: str
     mqtt_password: str
@@ -226,7 +234,7 @@ class EnrollmentResponse(BaseModel):
 
 
 class SiteCredentialRotationResponse(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT_MODEL_CONFIG
 
     site_id: str
     mqtt_username: str
@@ -235,7 +243,7 @@ class SiteCredentialRotationResponse(BaseModel):
 
 
 class SiteRuntimeState(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT_MODEL_CONFIG
 
     site_id: str
     last_telemetry_at: datetime | None = None
@@ -247,7 +255,7 @@ class SiteRuntimeState(BaseModel):
 
 
 class SiteStatus(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT_MODEL_CONFIG
 
     site_id: str
     registration: SiteRegistration | None = None
@@ -256,7 +264,7 @@ class SiteStatus(BaseModel):
 
 
 class HealthResponse(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT_MODEL_CONFIG
 
     status: Literal["ok"]
     mqtt_connected: bool

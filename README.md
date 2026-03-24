@@ -1,293 +1,155 @@
 # data_hub
 
-data_hub is the receiving side of the system. It runs:
+`data_hub` is the hosted side of the system. It runs three services as one stack:
 
-- EMQX as the Message Queuing Telemetry Transport (MQTT) broker
-- InfluxDB as the telemetry database
-- a Python FastAPI service for enrollment, policy, ingest, and command dispatch
+- a FastAPI service for enrollment, policy, site administration, and command dispatch
+- EMQX as the public MQTT broker
+- InfluxDB as the private time-series database for telemetry history
 
-## How The Current Design Works
+## Supported Architecture
 
-The current design uses two separate network services:
+The supported workflow is the production workflow now validated in this repo:
 
-1. the data_hub HTTP API
-2. the MQTT broker
+1. Home Assistant calls `POST /api/v1/enrollment` on the public Hub API URL.
+2. `data_hub` validates the `enrollment_token`.
+3. `data_hub` returns MQTT broker connection details.
+4. Home Assistant connects directly to the public MQTT broker over TLS.
+5. Telemetry, desired config, heartbeats, and command traffic flow over MQTT.
+6. `data_hub` consumes telemetry from MQTT and writes it to InfluxDB.
 
-Home Assistant does not send telemetry through the HTTP API.
-The flow is:
+This means the current system has two public network surfaces and one internal data store:
 
-1. Home Assistant calls the Hub API URL.
-2. data_hub validates the enrollment token.
-3. data_hub returns MQTT broker connection details.
-4. Home Assistant connects directly to the MQTT broker.
-5. Telemetry, desired config, and commands all flow over MQTT.
+- `https://hub.<domain>` for enrollment and health
+- `mqtt.<domain>:8883` for MQTT over TLS
+- InfluxDB kept private and internal-only
 
-This means the current code does not use one public URL as a relay or tunnel.
-The API and MQTT broker must both be reachable from the Home Assistant instance.
+## Supported Deployment Shape
 
-For a hardened public self-hosted deployment on public subdomains, see
-[`docs/public-self-hosted-deployment.md`](/ssd2/Gaian/Workspace/data_hub/docs/public-self-hosted-deployment.md).
-For the exact host-level Nginx + Certbot + Route 53 workflow, use
-[`docs/host-nginx-certbot-route53.md`](/ssd2/Gaian/Workspace/data_hub/docs/host-nginx-certbot-route53.md).
-For the InfluxDB bootstrap and reset workflow, use
-[`docs/influxdb-bootstrap.md`](/ssd2/Gaian/Workspace/data_hub/docs/influxdb-bootstrap.md).
+The repo is now optimized for the public self-hosted workflow:
 
-## What Home Assistant Needs
+- host-level Nginx publishes `https://hub.<domain>`
+- EMQX publishes `mqtt.<domain>:8883` directly
+- `data_hub` API stays on `127.0.0.1:8000`
+- EMQX admin stays on `127.0.0.1:18083`
+- InfluxDB stays on `127.0.0.1:8086`
 
-Home Assistant managed setup needs two inputs from the operator:
+Use these runbooks:
 
-- a Hub API URL
-- an enrollment token
+- [`docs/public-self-hosted-deployment.md`](/ssd2/Gaian/Workspace/data_hub/docs/public-self-hosted-deployment.md)
+- [`docs/host-nginx-certbot-route53.md`](/ssd2/Gaian/Workspace/data_hub/docs/host-nginx-certbot-route53.md)
+- [`docs/influxdb-bootstrap.md`](/ssd2/Gaian/Workspace/data_hub/docs/influxdb-bootstrap.md)
 
-The Hub API URL is the base URL of the data_hub HTTP API that Home Assistant can reach.
-Examples:
+## Canonical Environment File
 
-- `http://100.118.146.18:8000`
-- `http://192.168.1.50:8000`
-- `https://hub.example.com`
+Use [`.env.example`](/ssd2/Gaian/Workspace/data_hub/.env.example) as the only supported template:
 
-The enrollment token is created by the admin invite endpoint.
+```bash
+cp .env.example .env
+```
 
-## Important Environment Variables
-
-### Public values returned to Home Assistant
-
-These values are given back to Home Assistant during enrollment and must describe endpoints Home Assistant can actually reach.
+The most important operator-facing values are:
 
 - `DATA_HUB_PUBLIC_API_URL`
-  - Public HTTP API URL for data_hub
-  - Example: `https://hub.example.com`
 - `DATA_HUB_MQTT_HOST`
-  - Public MQTT broker hostname returned to Home Assistant
-  - Example: `mqtt.example.com`
 - `DATA_HUB_MQTT_PORT`
-  - Public MQTT broker port returned to Home Assistant
-  - Example: `8883`
+- `DATA_HUB_ADMIN_TOKEN`
+- `DATA_HUB_SITE_CREDENTIAL_SECRET`
+- `DATA_HUB_MQTT_PASSWORD`
+- `DATA_HUB_EMQX_API_PASSWORD`
+- `DATA_HUB_EMQX_NODE_COOKIE`
+- `DATA_HUB_INFLUX_TOKEN`
+- `DATA_HUB_INFLUX_ADMIN_PASSWORD`
 
-### Internal-only values
+Public values returned to Home Assistant:
 
-These are only used inside the data_hub deployment and should not be exposed publicly.
+- `DATA_HUB_PUBLIC_API_URL`
+- `DATA_HUB_MQTT_HOST`
+- `DATA_HUB_MQTT_PORT`
+- `DATA_HUB_MQTT_TOPIC_PREFIX`
+
+Internal-only values that must not be publicly exposed:
 
 - `DATA_HUB_EMQX_API_URL`
-  - Internal EMQX management API URL used by data_hub to create and rotate MQTT users
-  - In Docker Compose this is usually `http://emqx:18083/api/v5`
-  - This is not the public broker URL and should not be a public subdomain
-- `DATA_HUB_EMQX_TLS_CACERTFILE`
-  - EMQX listener CA file path inside the container
-  - Use `certs/generated` for dev and `certs/production` for the public deployment path
-- `DATA_HUB_EMQX_TLS_CERTFILE`
-  - EMQX listener certificate-chain path inside the container
-- `DATA_HUB_EMQX_TLS_KEYFILE`
-  - EMQX listener private-key path inside the container
-- `DATA_HUB_INFLUX_URL`
-  - Internal InfluxDB URL used by `data_hub`
-  - In Docker Compose this is usually `http://influxdb:8086`
-  - This stays internal-only and is not a public endpoint
-- `DATA_HUB_INFLUX_ORG`
-  - InfluxDB organization name used for telemetry writes
-- `DATA_HUB_INFLUX_BUCKET`
-  - InfluxDB bucket used as the time-series destination for telemetry
-- `DATA_HUB_INFLUX_TOKEN`
-  - InfluxDB API token used by `data_hub` to write telemetry
-- `DATA_HUB_INFLUX_ADMIN_USERNAME`
-  - InfluxDB bootstrap admin username for first container startup
-- `DATA_HUB_INFLUX_ADMIN_PASSWORD`
-  - InfluxDB bootstrap admin password for first container startup
+- EMQX dashboard credentials
+- InfluxDB URL, token, and bootstrap credentials
+- the Hub admin bearer token
+- `DATA_HUB_SITE_CREDENTIAL_SECRET` used to derive all site MQTT passwords
+- all files under `/app/data` and the Docker volumes
 
-## What Must Be Reachable
+## Start The Stack
 
-For the current architecture to work remotely:
+After `.env` is filled and the MQTT broker certificate files are in `certs/production/`, start the stack:
 
-- Home Assistant must be able to reach the Hub API URL
-- Home Assistant must be able to reach the MQTT broker hostname and port returned by enrollment
+```bash
+docker compose up -d --build
+```
 
-If both services are on the same machine, that is fine.
-You can still use two subdomains that point to the same public IP.
+Check health locally:
 
-Example:
+```bash
+curl -sS http://127.0.0.1:8000/health
+```
 
-- `hub.example.com -> your machine public IP`
-- `mqtt.example.com -> your machine public IP`
+Expected shape:
 
-But the services still remain separate:
+```json
+{"status":"ok","mqtt_connected":true,"influx_ready":true,"known_sites":0}
+```
 
-- `hub.example.com` for the HTTP API
-- `mqtt.example.com:8883` for MQTT over TLS
-
-## Local Or Tailscale Quick Start
-
-InfluxDB is part of the default Docker Compose stack. You do not need to install `influxdb_client` on the host.
-That Python dependency is already installed in the `data_hub` container image via `pyproject.toml`.
-
-
-1. Copy the example environment file.
-
-    For local or Tailscale development, use:
-
-        cp .env.example .env
-
-    For the public Route 53 + Nginx deployment path, start from:
-
-        cp .env.public.example .env
-
-2. Generate development certificates before starting Docker Compose.
-
-If Home Assistant will connect to the broker by Tailscale IP, include that IP in the certificate subject alternative names.
-Example:
-
-    python3 scripts/generate_dev_certs.py 100.118.146.18
-
-You can also include extra names:
-
-    python3 scripts/generate_dev_certs.py mqtt.example.com 100.118.146.18 my-tailnet-host
-
-If you regenerate certificates later, restart the full stack so EMQX and data_hub both reload them.
-
-3. Start the stack.
-
-    docker compose up -d --build
-
-4. Verify the API.
-
-    curl http://127.0.0.1:8000/health
-
-Expected response:
-
-    {"status":"ok","mqtt_connected":true,"influx_ready":true,"known_sites":0}
-
-## InfluxDB Is Part Of The Default Stack
-
-InfluxDB is the system-of-record for historical telemetry in the current architecture.
-EMQX is the MQTT broker, not the long-term telemetry database.
-
-The Compose stack already includes an internal-only `influxdb:2.7` service with a persistent Docker volume.
-On the first startup of an empty volume, the InfluxDB image bootstraps the initial org, bucket, and admin token from `.env`.
-
-Supported Influx bootstrap variables:
-
-- `DATA_HUB_INFLUX_URL`
-- `DATA_HUB_INFLUX_ORG`
-- `DATA_HUB_INFLUX_BUCKET`
-- `DATA_HUB_INFLUX_TOKEN`
-- `DATA_HUB_INFLUX_ADMIN_USERNAME`
-- `DATA_HUB_INFLUX_ADMIN_PASSWORD`
-
-Important behavior:
-
-- changing those values later does not reconfigure an already-initialized InfluxDB volume
-- if the volume was initialized with the wrong token, org, or bucket, `data_hub` will now fail fast at startup with a clear bootstrap error
-- for an early-stage clean reset, remove only the InfluxDB volume and start the stack again
-
-Use [`docs/influxdb-bootstrap.md`](/ssd2/Gaian/Workspace/data_hub/docs/influxdb-bootstrap.md) for the exact bootstrap, verification, and reset steps.
-
-## Why known_sites May Be Greater Than 0
-
-`known_sites` counts persisted enrolled sites, not just currently connected Home Assistant instances.
-Docker volumes keep that state across restarts.
-
-That means this is normal:
-
-- `docker compose down` keeps the site registry and Influx data
-- `docker compose up` starts again with the previous enrolled sites still present
-
-For a completely clean local reset, remove the volumes too:
-
-    docker compose down -v
+`known_sites` is the count of persisted enrolled sites, not only currently connected sites.
 
 ## Create An Enrollment Token
 
-Use the admin token from `.env`.
-With the example file, that value is:
+Admin invite issuance stays private. Run it against the local backend using the admin bearer token from `.env`:
 
-- `replace-with-a-strong-admin-token`
+```bash
+curl -sS -X POST http://127.0.0.1:8000/api/v1/admin/invites   -H "Authorization: Bearer <DATA_HUB_ADMIN_TOKEN>"   -H "Content-Type: application/json"   -d '{
+    "note": "first site",
+    "max_uses": 1,
+    "commands_allowed": false
+  }'
+```
 
-Create a token:
+The response includes `enrollment_token`. That is the value Home Assistant uses during managed setup.
 
-    curl -X POST http://127.0.0.1:8000/api/v1/admin/invites \
-      -H "Authorization: Bearer replace-with-a-strong-admin-token" \
-      -H "Content-Type: application/json" \
-      -d '{
-        "note": "first site",
-        "max_uses": 1,
-        "commands_allowed": false
-      }'
+## What Home Assistant Uses
 
-The response includes `enrollment_token`.
-That is the exact value to paste into Home Assistant.
+Home Assistant needs only:
 
-## Does The Enrollment Token Expire?
-
-Yes, by default the enrollment token expires after 7 days.
-That expiry only affects whether the token can still be used to enroll or re-enroll a site.
-It does not limit an already enrolled Home Assistant instance.
-
-After enrollment, Home Assistant uses the issued MQTT credentials, not the enrollment token.
-So this does not mean telemetry stops after 7 days.
-
-## Managed Home Assistant Setup
-
-In the Home Assistant integration, use:
-
-- Hub API URL: the real reachable data_hub API URL
+- Hub API URL: `https://hub.<domain>`
 - Enrollment token: the `enrollment_token` returned by the invite API
 
-Examples:
+The hub returns the MQTT host, port, topic prefix, username, and password automatically.
 
-- Hub API URL: `http://100.118.146.18:8000`
-- Enrollment token: `F9A51E-C3BE1A-81A40F-D58A13`
+Keep `DATA_HUB_SITE_CREDENTIAL_SECRET` stable once sites are enrolled. Changing it invalidates every site MQTT password and requires site reauthentication.
 
-### Important For Local Or Tailscale Development
+## InfluxDB Role
 
-Managed setup validates the MQTT broker connection immediately after enrollment.
-For local development with the generated private certificate authority (CA), do both of these:
+InfluxDB is the long-term telemetry store in the current architecture. EMQX is not the historical database.
 
-1. Copy `certs/generated/ca/ca.crt` into your Home Assistant config directory.
-2. Enter that path in the optional custom CA certificate field in the managed setup form.
+The Compose stack bootstraps InfluxDB automatically on first startup of an empty volume using these canonical values:
 
-If you skip that step, Home Assistant will reject the broker certificate.
+- `DATA_HUB_INFLUX_URL`
+- `DATA_HUB_INFLUX_ORG`
+- `DATA_HUB_INFLUX_BUCKET`
+- `DATA_HUB_INFLUX_TOKEN`
+- `DATA_HUB_INFLUX_ADMIN_USERNAME`
+- `DATA_HUB_INFLUX_ADMIN_PASSWORD`
 
-## Public Settings Returned To Home Assistant
+If those values were wrong when the volume was first created, reset only the InfluxDB volume and bootstrap again. Use [`docs/influxdb-bootstrap.md`](/ssd2/Gaian/Workspace/data_hub/docs/influxdb-bootstrap.md).
 
-For local or Tailscale development, if these values are still the placeholders from `.env.example`, data_hub falls back to the host used in the incoming Hub API URL.
-That makes local testing simpler, but for a real deployment you should set them explicitly.
+## Security Boundaries
 
-## Live Dev Insight
+Publicly reachable:
 
-Follow container logs live:
+- `443/tcp` to Nginx for `hub.<domain>`
+- `8883/tcp` to EMQX for `mqtt.<domain>`
 
-    docker compose logs -f data_hub emqx
+Internal-only:
 
-Watch the live event stream from data_hub:
+- `127.0.0.1:8000`
+- `127.0.0.1:18083`
+- `127.0.0.1:8086`
+- Docker-only traffic between `data_hub`, EMQX, and InfluxDB
 
-    curl -N http://127.0.0.1:8000/api/v1/events/stream \
-      -H "Authorization: Bearer replace-with-a-strong-admin-token"
-
-List enrolled sites:
-
-    curl http://127.0.0.1:8000/api/v1/sites \
-      -H "Authorization: Bearer replace-with-a-strong-admin-token"
-
-## Useful Endpoints
-
-Admin endpoints:
-
-- `POST /api/v1/admin/invites`
-- `GET /api/v1/sites`
-- `PUT /api/v1/sites/{site_id}/desired`
-- `POST /api/v1/sites/{site_id}/commands`
-- `POST /api/v1/sites/{site_id}/credentials/rotate`
-- `DELETE /api/v1/sites/{site_id}`
-- `GET /api/v1/events/stream`
-
-Public endpoint:
-
-- `POST /api/v1/enrollment`
-
-## Notes
-
-- The configured Hub API URL must be reachable from Home Assistant.
-- The configured MQTT broker host and port returned by enrollment must be reachable from Home Assistant.
-- The broker certificate must match the host or IP that Home Assistant uses.
-- If Home Assistant reports `Timed out waiting for the hub to respond` and no enrollment request appears in `data_hub` logs, the problem is network reachability from Home Assistant to the Hub API URL.
-- For public production use, replace the example values in `.env`, use publicly trusted TLS certificates, and follow [`docs/public-self-hosted-deployment.md`](/ssd2/Gaian/Workspace/data_hub/docs/public-self-hosted-deployment.md).
-- For the exact host-level Nginx + Certbot + Route 53 rollout, use [`docs/host-nginx-certbot-route53.md`](/ssd2/Gaian/Workspace/data_hub/docs/host-nginx-certbot-route53.md).
+Do not publish the EMQX admin API, InfluxDB, or raw FastAPI backend.

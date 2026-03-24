@@ -7,6 +7,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 
 from .models import (
     CommandDispatchRequest,
@@ -39,12 +40,8 @@ def require_admin(
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail={"error": "invalid_admin_token"})
 
 
-def _request_public_base_url(request: Request) -> str:
-    forwarded_proto = request.headers.get("x-forwarded-proto")
-    forwarded_host = request.headers.get("x-forwarded-host")
-    if forwarded_proto and forwarded_host:
-        return f"{forwarded_proto}://{forwarded_host}".rstrip("/")
-    return str(request.base_url).rstrip("/")
+def _dump_json(model: BaseModel) -> dict:
+    return model.model_dump(mode="json", by_alias=True)
 
 
 def build_router() -> APIRouter:
@@ -64,26 +61,23 @@ def build_router() -> APIRouter:
     async def enroll_site(body: EnrollmentRequest, request: Request) -> dict:
         runtime = get_runtime(request)
         try:
-            enrollment = await runtime.enroll_site(
-                body,
-                request_base_url=_request_public_base_url(request),
-            )
+            enrollment = await runtime.enroll_site(body)
         except InviteValidationError as err:
             raise HTTPException(status_code=400, detail={"error": str(err)}) from err
         except SiteRegistrationError as err:
             raise HTTPException(status_code=400, detail={"error": str(err)}) from err
-        return enrollment.model_dump(mode="json")
+        return _dump_json(enrollment)
 
     @router.post("/api/v1/admin/invites")
     async def create_invite(body: InviteCreateRequest, request: Request, _admin: None = Depends(require_admin)) -> dict:
         runtime = get_runtime(request)
         invite = await runtime.issue_invite(body)
-        return invite.model_dump(mode="json")
+        return _dump_json(invite)
 
     @router.get("/api/v1/sites")
     async def list_sites(request: Request, _admin: None = Depends(require_admin)) -> list[dict]:
         runtime = get_runtime(request)
-        return [site.model_dump(mode="json") for site in await runtime.list_site_statuses()]
+        return [_dump_json(site) for site in await runtime.list_site_statuses()]
 
     @router.put("/api/v1/sites/{site_id}/desired")
     async def set_desired(
@@ -99,7 +93,7 @@ def build_router() -> APIRouter:
             raise HTTPException(status_code=404, detail={"error": "site_not_found"}) from err
         except SiteRegistrationError as err:
             raise HTTPException(status_code=400, detail={"error": str(err)}) from err
-        return desired.model_dump(mode="json")
+        return _dump_json(desired)
 
     @router.post("/api/v1/sites/{site_id}/commands")
     async def send_command(
@@ -133,7 +127,7 @@ def build_router() -> APIRouter:
             raise HTTPException(status_code=404, detail={"error": "site_not_found"}) from err
         except SiteRegistrationError as err:
             raise HTTPException(status_code=400, detail={"error": str(err)}) from err
-        return dispatched.model_dump(mode="json")
+        return _dump_json(dispatched)
 
     @router.post("/api/v1/sites/{site_id}/credentials/rotate")
     async def rotate_credentials(
@@ -148,7 +142,7 @@ def build_router() -> APIRouter:
             raise HTTPException(status_code=404, detail={"error": "site_not_found"}) from err
         except SiteRegistrationError as err:
             raise HTTPException(status_code=400, detail={"error": str(err)}) from err
-        return rotated.model_dump(mode="json")
+        return _dump_json(rotated)
 
     @router.delete("/api/v1/sites/{site_id}")
     async def revoke_site(site_id: str, request: Request, _admin: None = Depends(require_admin)) -> dict:
@@ -159,7 +153,7 @@ def build_router() -> APIRouter:
             raise HTTPException(status_code=404, detail={"error": "site_not_found"}) from err
         except SiteRegistrationError as err:
             raise HTTPException(status_code=400, detail={"error": str(err)}) from err
-        return desired.model_dump(mode="json")
+        return _dump_json(desired)
 
     @router.get("/api/v1/protocol")
     async def get_protocol() -> dict:
@@ -188,7 +182,7 @@ def build_router() -> APIRouter:
         async def stream() -> AsyncIterator[str]:
             async with runtime.event_bus.subscribe() as queue:
                 snapshot = {
-                    "sites": [site.model_dump(mode="json") for site in await runtime.list_site_statuses()]
+                    "sites": [_dump_json(site) for site in await runtime.list_site_statuses()]
                 }
                 snapshot_payload = json.dumps(snapshot, sort_keys=True)
                 yield "event: snapshot\ndata: " + snapshot_payload + "\n\n"
@@ -203,7 +197,7 @@ def build_router() -> APIRouter:
                         yield ": keepalive\n\n"
                         continue
 
-                    event_payload = json.dumps(event.model_dump(mode="json"), sort_keys=True)
+                    event_payload = json.dumps(_dump_json(event), sort_keys=True)
                     yield "event: " + event.event_type + "\ndata: " + event_payload + "\n\n"
 
         return StreamingResponse(stream(), media_type="text/event-stream")
