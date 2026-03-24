@@ -163,7 +163,8 @@ Notes:
 
 - do not commit this file or copy it into the repo
 - do not paste the secret into shell history or shared notes
-- the current Ubuntu Certbot Route 53 plugin reads the default AWS shared credentials chain, so `~/.aws/credentials` is the cleanest operator path
+- this runbook stores the credentials under the operator user's home directory, for example `/home/sam/.aws/credentials`
+- when Certbot is run with `sudo`, pass `AWS_SHARED_CREDENTIALS_FILE=/home/<user>/.aws/credentials` so the root process can still read the operator credential file
 
 ## 4. Nginx Public Vhost
 
@@ -198,13 +199,15 @@ Use the dedicated virtualenv Certbot binary created in Step 1.
 Issue the Hub API cert:
 
 ```bash
-sudo /opt/certbot-route53/bin/certbot certonly --dns-route53 -d hub.example.com
+sudo AWS_SHARED_CREDENTIALS_FILE=/home/<user>/.aws/credentials \
+  /opt/certbot-route53/bin/certbot certonly --dns-route53 -d hub.example.com
 ```
 
 Issue the MQTT broker cert:
 
 ```bash
-sudo /opt/certbot-route53/bin/certbot certonly --dns-route53 -d mqtt.example.com
+sudo AWS_SHARED_CREDENTIALS_FILE=/home/<user>/.aws/credentials \
+  /opt/certbot-route53/bin/certbot certonly --dns-route53 -d mqtt.example.com
 ```
 
 Nginx reads the Hub certificate directly from:
@@ -247,7 +250,8 @@ sudo chmod 0755 /etc/letsencrypt/renewal-hooks/deploy/data_hub_public_tls.sh
 Then dry-run renewal:
 
 ```bash
-sudo /opt/certbot-route53/bin/certbot renew --dry-run
+sudo AWS_SHARED_CREDENTIALS_FILE=/home/<user>/.aws/credentials \
+  /opt/certbot-route53/bin/certbot renew --dry-run
 ```
 
 ## 8. Start The Stack
