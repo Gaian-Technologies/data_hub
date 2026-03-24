@@ -1,7 +1,7 @@
 # InfluxDB Bootstrap
 
 This runbook documents the supported InfluxDB path for `data_hub`.
-It assumes the current single-host Docker Compose deployment used elsewhere in this repo.
+It assumes the supported single-host Docker Compose deployment used elsewhere in this repo.
 
 ## Why InfluxDB Is In The Stack
 
@@ -86,7 +86,7 @@ Expected shape:
 ## How To Verify Org, Bucket, And Token Alignment
 
 A healthy startup means `data_hub` successfully authenticated to InfluxDB and found the configured bucket.
-If you see an Influx bootstrap or `401 unauthorized` error, the most likely cause is that the InfluxDB volume was initialized with different values than the current `.env`.
+If you see an Influx bootstrap or `401 unauthorized` error, the most likely cause is that the InfluxDB volume was initialized with different values than the active `.env`.
 
 The high-signal checks are:
 

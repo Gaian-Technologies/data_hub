@@ -7,7 +7,7 @@ Use it alongside [`docs/public-self-hosted-deployment.md`](/ssd2/Gaian/Workspace
 
 ## Why This Host Architecture Exists
 
-The current system exposes two different public protocols:
+The supported system exposes two different public protocols:
 
 - HTTPS for Home Assistant enrollment against the Hub API
 - MQTT over TLS for ongoing telemetry and command traffic
@@ -20,7 +20,7 @@ This leads to a clean split of responsibility on the host:
 - Route 53 provides the public DNS records that point at the local machine
 - EMQX terminates MQTT TLS directly on `mqtt.<domain>:8883`
 
-This shape matches the current codebase, keeps the public surfaces minimal, and leaves the EMQX admin API and InfluxDB private.
+This shape keeps the public surfaces minimal, and leaves the EMQX admin API and InfluxDB private.
 
 ## 1. Install Host Packages
 
@@ -178,7 +178,7 @@ sudo nginx -t
 sudo systemctl reload nginx
 ```
 
-The public vhost should expose only:
+The public vhost exposes only:
 
 - `GET /health`
 - `POST /api/v1/enrollment`

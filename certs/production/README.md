@@ -1,7 +1,6 @@
 # Production Broker Certificates
 
-This directory is the stable bind-mounted location for the public MQTT broker
-certificate used by EMQX.
+This directory is the bind-mounted location for the public MQTT broker certificate used by EMQX.
 
 Expected layout:
 
@@ -14,12 +13,11 @@ Expected layout:
 
 Notes:
 
-- `server/fullchain.pem` should contain the full certificate chain for
+- `server/fullchain.pem` contains the full certificate chain for
   `mqtt.<your-domain>`.
-- `server/privkey.pem` should contain the corresponding private key.
-- `ca/ca.crt` may be left as an empty file when using one-way TLS with
-  `verify_none`. If your policy requires a CA bundle here, replace it.
-- The repo-provided `scripts/reload_public_tls.sh` script copies the latest
-  MQTT cert files into this directory and restarts EMQX.
-- Do not store the Hub API certificate here. Nginx should read the Hub cert
-  directly from the Certbot live path on the host.
+- `server/privkey.pem` contains the corresponding private key.
+- `ca/ca.crt` is an intentionally empty placeholder file in the supported deployment. The broker uses server-authenticated TLS only and does not require a client CA bundle for this workflow.
+- The repo-provided `scripts/reload_public_tls.sh` script copies the MQTT
+  cert files from the host Certbot live path into this directory and restarts
+  EMQX.
+- Do not store the Hub API certificate here. Nginx reads the Hub certificate directly from the Certbot live path on the host.

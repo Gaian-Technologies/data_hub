@@ -1,6 +1,6 @@
 # Public Self-Hosted Deployment
 
-This guide documents the supported deployment shape for the current `data_hub` architecture when you want to expose the stack from a local machine on public DNS.
+This guide documents the supported deployment shape for `data_hub` when you want to expose the stack from a local machine on public DNS.
 
 Example public names:
 
@@ -18,7 +18,7 @@ The working managed-enrollment flow is:
 5. Telemetry, desired config, heartbeats, and commands all flow over MQTT.
 6. `data_hub` consumes telemetry from MQTT and writes it to InfluxDB.
 
-That means the current design needs two public surfaces:
+That means the supported design needs two public surfaces:
 
 - the Hub API on HTTPS
 - the MQTT broker on MQTT over TLS
@@ -34,7 +34,7 @@ Use this as the default deployment:
 
 Why this shape is the default:
 
-- it matches the current codebase exactly
+- it matches this repo exactly
 - it keeps the FastAPI backend and admin services off the public internet
 - it avoids transport rewrites or HTTP tunneling tricks
 - it keeps the public attack surface limited to `443` and `8883`
@@ -128,7 +128,7 @@ For the broker certificate inside the repo:
 - `certs/production/server/privkey.pem`
 - `certs/production/ca/ca.crt`
 
-Use [`scripts/reload_public_tls.sh`](/ssd2/Gaian/Workspace/data_hub/scripts/reload_public_tls.sh) to copy the current Certbot broker certificate into this layout and restart EMQX.
+Use [`scripts/reload_public_tls.sh`](/ssd2/Gaian/Workspace/data_hub/scripts/reload_public_tls.sh) to copy the broker certificate from the host Certbot live path into this layout and restart EMQX.
 
 ## Reverse Proxy And Firewall
 

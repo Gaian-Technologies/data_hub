@@ -8,7 +8,7 @@
 
 ## Supported Architecture
 
-The supported workflow is the production workflow now validated in this repo:
+The supported workflow is the production workflow validated in this repo:
 
 1. Home Assistant calls `POST /api/v1/enrollment` on the public Hub API URL.
 2. `data_hub` validates the `enrollment_token`.
@@ -17,7 +17,7 @@ The supported workflow is the production workflow now validated in this repo:
 5. Telemetry, desired config, heartbeats, and command traffic flow over MQTT.
 6. `data_hub` consumes telemetry from MQTT and writes it to InfluxDB.
 
-This means the current system has two public network surfaces and one internal data store:
+This means the supported system has two public network surfaces and one internal data store:
 
 - `https://hub.<domain>` for enrollment and health
 - `mqtt.<domain>:8883` for MQTT over TLS
@@ -148,7 +148,7 @@ curl -sS -X DELETE http://127.0.0.1:8000/api/v1/sites/<site_id>/purge   -H "Auth
 
 ## InfluxDB Role
 
-InfluxDB is the long-term telemetry store in the current architecture. EMQX is not the historical database.
+InfluxDB is the long-term telemetry store in the supported architecture. EMQX is not the historical database.
 
 The Compose stack bootstraps InfluxDB automatically on first startup of an empty volume using these canonical values:
 
