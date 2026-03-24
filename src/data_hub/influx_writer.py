@@ -1,3 +1,5 @@
+"""InfluxDB write path for historical Home Assistant telemetry."""
+
 from __future__ import annotations
 
 import asyncio
@@ -22,8 +24,9 @@ def _coerce_numeric(value: str) -> float | None:
     except (TypeError, ValueError):
         return None
 
-
 class InfluxWriter:
+    """Validate Influx bootstrap state and persist telemetry batches."""
+
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
         self._client: InfluxDBClient | None = None
@@ -75,6 +78,8 @@ class InfluxWriter:
 
         points: list[Point] = []
         for item in batch.items:
+            # One measurement stores the latest entity snapshot fields so the
+            # bucket stays queryable without a second relational schema layer.
             point = (
                 Point("ha_entity_state")
                 .tag("site_id", batch.site_id)
@@ -132,6 +137,8 @@ class InfluxWriter:
 
         predicate_site_id = site_id.replace(chr(92), chr(92) * 2).replace(chr(34), chr(92) + chr(34))
         try:
+            # Delete uses an Influx predicate expression, so the site identifier
+            # must be escaped before it is interpolated into the filter.
             self._client.delete_api().delete(
                 start=datetime(1970, 1, 1, tzinfo=timezone.utc),
                 stop=datetime.now(timezone.utc) + timedelta(days=1),

@@ -1,3 +1,5 @@
+"""Environment-backed configuration for the supported public deployment shape."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -17,6 +19,8 @@ def _get_int(name: str, default: int) -> int:
 
 @dataclass(slots=True, frozen=True)
 class Settings:
+    """Canonical runtime settings loaded from `DATA_HUB_*` environment variables."""
+
     bind_host: str
     bind_port: int
     public_api_url: str

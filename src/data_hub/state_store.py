@@ -1,3 +1,5 @@
+"""Persist desired site config and keep transient runtime observations in memory."""
+
 from __future__ import annotations
 
 import asyncio
@@ -17,8 +19,9 @@ from .models import (
 )
 from .protocol import utcnow
 
-
 class StateStore:
+    """Store hub-controlled desired config separately from observed runtime state."""
+
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
         self._path = Path(settings.state_file)
@@ -162,6 +165,8 @@ class StateStore:
 
     async def _save_locked(self) -> None:
         self._path.parent.mkdir(parents=True, exist_ok=True)
+        # Only desired config is durable. Runtime observations are rebuilt from
+        # live MQTT traffic after restart.
         payload = {
             "desired_configs": {
                 site_id: config.model_dump(mode="json", by_alias=True)

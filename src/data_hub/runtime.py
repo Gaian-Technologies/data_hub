@@ -1,3 +1,5 @@
+"""Runtime orchestration for the public data_hub service."""
+
 from __future__ import annotations
 
 from .bus import EventBus
@@ -23,8 +25,9 @@ from .security import derive_site_password, generate_site_id, normalize_site_id
 from .site_registry import InviteValidationError, SiteNotFoundError, SiteRegistry, SiteRegistrationError
 from .state_store import StateStore
 
-
 class HubRuntime:
+    """Coordinate hub startup, enrollment, broker users, and persisted site state."""
+
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self.event_bus = EventBus()
@@ -40,10 +43,14 @@ class HubRuntime:
         )
 
     async def start(self) -> None:
+        """Start persistent services in dependency order."""
+
         await self.site_registry.start()
         await self.state_store.load()
         await self.emqx_admin.start()
         await self.emqx_admin.ensure_user(self.settings.mqtt_username, self.settings.mqtt_password)
+        # Site registrations survive EMQX restarts, so broker users are rebuilt
+        # from the persisted registry before the MQTT consumer comes online.
         await self._ensure_site_users()
         await self.influx_writer.start()
         await self.mqtt_service.start()
@@ -57,11 +64,15 @@ class HubRuntime:
         return await self.site_registry.create_invite(request)
 
     async def enroll_site(self, request: EnrollmentRequest) -> EnrollmentResponse:
+        """Create a site or rotate credentials for an existing site during reauth."""
+
         invite = await self.site_registry.get_invite_for_enrollment(request.enrollment_token)
         requested_site_id = normalize_site_id(request.site_id) if request.site_id else None
         existing_site = await self.site_registry.get_site(requested_site_id) if requested_site_id else None
 
         if existing_site is not None and existing_site.revoked_at is None:
+            # Reauth preserves the existing site identity and rotates only the
+            # broker credential version.
             rotated_site = await self.site_registry.rotate_site_credentials(existing_site.site_id)
             password = self._site_password(rotated_site)
             await self.emqx_admin.ensure_user(rotated_site.mqtt_username, password)
@@ -123,6 +134,8 @@ class HubRuntime:
         )
 
     async def revoke_site(self, site_id: str) -> DesiredConfig:
+        """Disable a site while preserving its historical registration and telemetry."""
+
         site = await self.site_registry.revoke_site(site_id)
         await self.emqx_admin.delete_user(site.mqtt_username)
         desired = await self.state_store.disable_site(site.site_id)
@@ -131,6 +144,8 @@ class HubRuntime:
         return desired
 
     async def purge_site(self, site_id: str) -> SitePurgeResponse:
+        """Permanently remove a site from the broker, state store, and registry."""
+
         site = await self.site_registry.get_site(site_id)
         if site is None:
             raise SiteNotFoundError(site_id)
@@ -192,6 +207,8 @@ class HubRuntime:
             await self.emqx_admin.ensure_user(site.mqtt_username, self._site_password(site))
 
     def _site_password(self, site: SiteRegistration) -> str:
+        """Derive the broker password from stable hub secret material and version."""
+
         return derive_site_password(
             self.settings.site_credential_secret,
             site.site_id,

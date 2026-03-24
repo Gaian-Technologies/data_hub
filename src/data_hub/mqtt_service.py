@@ -1,3 +1,5 @@
+"""MQTT client for consuming site traffic and publishing hub control messages."""
+
 from __future__ import annotations
 
 import asyncio
@@ -25,8 +27,9 @@ from .state_store import StateStore
 
 LOGGER = logging.getLogger(__name__)
 
-
 class MqttService:
+    """Bridge EMQX topics into hub state, events, and telemetry persistence."""
+
     def __init__(
         self,
         settings: Settings,
@@ -198,6 +201,8 @@ class MqttService:
             return
 
         site_id, channel = parsed
+        # The first valid site message lazily creates the desired config so every
+        # enrolled site gets a durable control document even before an admin edit.
         maybe_default_desired = await self._state_store.ensure_default_desired(site_id)
         if maybe_default_desired is not None:
             await self.publish_desired(maybe_default_desired)

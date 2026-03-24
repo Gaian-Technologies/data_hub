@@ -1,3 +1,5 @@
+"""SQLite-backed registry for enrollment invites and persisted site records."""
+
 from __future__ import annotations
 
 import asyncio
@@ -22,8 +24,9 @@ class SiteRegistrationError(Exception):
 class SiteNotFoundError(Exception):
     """Raised when a site cannot be found."""
 
-
 class SiteRegistry:
+    """Persist invites and site registrations outside the broker runtime."""
+
     def __init__(self, settings: Settings) -> None:
         self._db_path = Path(settings.registry_db_file)
         self._lock = asyncio.Lock()
@@ -32,6 +35,8 @@ class SiteRegistry:
         await asyncio.to_thread(self._initialize)
 
     async def create_invite(self, request: InviteCreateRequest) -> InviteIssueResponse:
+        """Issue a new enrollment token and store only its hash."""
+
         enrollment_token = generate_enrollment_token()
         invite_id = hash_secret(f"{enrollment_token}:{utcnow().isoformat()}")[:24]
         created_at = utcnow()
@@ -220,6 +225,8 @@ class SiteRegistry:
 
     def _insert_invite(self, invite: InviteIssueResponse) -> None:
         with self._connect() as connection:
+            # Enrollment tokens are operator-facing secrets, so the registry keeps
+            # only a hash and never stores the raw token.
             connection.execute(
                 """
                 INSERT INTO invites (
