@@ -155,6 +155,17 @@ def build_router() -> APIRouter:
             raise HTTPException(status_code=400, detail={"error": str(err)}) from err
         return _dump_json(desired)
 
+    @router.delete("/api/v1/sites/{site_id}/purge")
+    async def purge_site(site_id: str, request: Request, _admin: None = Depends(require_admin)) -> dict:
+        runtime = get_runtime(request)
+        try:
+            purged = await runtime.purge_site(site_id)
+        except SiteNotFoundError as err:
+            raise HTTPException(status_code=404, detail={"error": "site_not_found"}) from err
+        except SiteRegistrationError as err:
+            raise HTTPException(status_code=400, detail={"error": str(err)}) from err
+        return _dump_json(purged)
+
     @router.get("/api/v1/protocol")
     async def get_protocol() -> dict:
         return {

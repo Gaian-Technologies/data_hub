@@ -138,6 +138,15 @@ class SiteRegistry:
             await asyncio.to_thread(self._revoke_site_sync, site.site_id, revoked_at.isoformat())
         return site.model_copy(update={"revoked_at": revoked_at, "updated_at": revoked_at})
 
+    async def purge_site(self, site_id: str) -> SiteRegistration:
+        normalized_site_id = normalize_site_id(site_id)
+        site = await self.get_site(normalized_site_id)
+        if site is None:
+            raise SiteNotFoundError(normalized_site_id)
+        async with self._lock:
+            await asyncio.to_thread(self._delete_site_sync, normalized_site_id)
+        return site
+
     async def rotate_site_credentials(self, site_id: str) -> SiteRegistration:
         site = await self.require_site(site_id)
         rotated_at = utcnow()
@@ -326,6 +335,17 @@ class SiteRegistry:
                 WHERE site_id = ?
                 """,
                 (revoked_at, revoked_at, site_id),
+            )
+            connection.commit()
+
+    def _delete_site_sync(self, site_id: str) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                DELETE FROM sites
+                WHERE site_id = ?
+                """,
+                (site_id,),
             )
             connection.commit()
 

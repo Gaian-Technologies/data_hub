@@ -242,6 +242,14 @@ class SiteCredentialRotationResponse(BaseModel):
     rotated_at: datetime
 
 
+class SitePurgeResponse(BaseModel):
+    model_config = STRICT_MODEL_CONFIG
+
+    site_id: str
+    mqtt_username: str
+    purged_at: datetime
+
+
 class SiteRuntimeState(BaseModel):
     model_config = STRICT_MODEL_CONFIG
 

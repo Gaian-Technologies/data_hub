@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, timedelta, timezone
 import json
 import logging
 
@@ -38,6 +39,9 @@ class InfluxWriter:
 
     async def write_telemetry(self, batch: TelemetryBatch) -> None:
         await asyncio.to_thread(self._write_telemetry_sync, batch)
+
+    async def purge_site(self, site_id: str) -> None:
+        await asyncio.to_thread(self._purge_site_sync, site_id)
 
     @property
     def is_ready(self) -> bool:
@@ -121,6 +125,39 @@ class InfluxWriter:
                 self._last_error = f"InfluxDB write failed: {err}"
                 LOGGER.error(self._last_error)
                 raise RuntimeError(self._last_error) from err
+
+    def _purge_site_sync(self, site_id: str) -> None:
+        if self._client is None:
+            raise RuntimeError("Influx writer has not been started")
+
+        predicate_site_id = site_id.replace(chr(92), chr(92) * 2).replace(chr(34), chr(92) + chr(34))
+        try:
+            self._client.delete_api().delete(
+                start=datetime(1970, 1, 1, tzinfo=timezone.utc),
+                stop=datetime.now(timezone.utc) + timedelta(days=1),
+                predicate=f'_measurement="ha_entity_state" AND site_id="{predicate_site_id}"',
+                bucket=self._settings.influx_bucket,
+                org=self._settings.influx_org,
+            )
+            self._ready = True
+            self._last_error = None
+        except ApiException as err:
+            self._ready = False
+            self._last_error = self._format_api_error(err)
+            LOGGER.error(
+                "InfluxDB site purge failed for site_id=%s bucket=%s org=%s url=%s: %s",
+                site_id,
+                self._settings.influx_bucket,
+                self._settings.influx_org,
+                self._settings.influx_url,
+                self._last_error,
+            )
+            raise RuntimeError(self._last_error) from err
+        except InfluxDBError as err:
+            self._ready = False
+            self._last_error = f"InfluxDB site purge failed: {err}"
+            LOGGER.error(self._last_error)
+            raise RuntimeError(self._last_error) from err
 
     def _validate_bootstrap_sync(self) -> None:
         if self._client is None:

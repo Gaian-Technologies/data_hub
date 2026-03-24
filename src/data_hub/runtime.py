@@ -13,13 +13,14 @@ from .models import (
     InviteCreateRequest,
     InviteIssueResponse,
     SiteCredentialRotationResponse,
+    SitePurgeResponse,
     SiteRegistration,
     SiteStatus,
 )
 from .mqtt_service import MqttService
 from .protocol import utcnow
 from .security import derive_site_password, generate_site_id, normalize_site_id
-from .site_registry import InviteValidationError, SiteRegistry, SiteRegistrationError
+from .site_registry import InviteValidationError, SiteNotFoundError, SiteRegistry, SiteRegistrationError
 from .state_store import StateStore
 
 
@@ -128,6 +129,21 @@ class HubRuntime:
         if self.mqtt_service.is_connected:
             await self.mqtt_service.publish_desired(desired)
         return desired
+
+    async def purge_site(self, site_id: str) -> SitePurgeResponse:
+        site = await self.site_registry.get_site(site_id)
+        if site is None:
+            raise SiteNotFoundError(site_id)
+
+        await self.emqx_admin.delete_user(site.mqtt_username)
+        await self.state_store.purge_site(site.site_id)
+        await self.influx_writer.purge_site(site.site_id)
+        purged = await self.site_registry.purge_site(site.site_id)
+        return SitePurgeResponse(
+            site_id=purged.site_id,
+            mqtt_username=purged.mqtt_username,
+            purged_at=utcnow(),
+        )
 
     async def update_site_desired(self, site_id: str, patch: DesiredConfigPatch) -> DesiredConfig:
         site = await self.site_registry.require_site(site_id)

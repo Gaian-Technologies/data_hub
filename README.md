@@ -123,6 +123,19 @@ The hub returns the MQTT host, port, topic prefix, username, and password automa
 
 Keep `DATA_HUB_SITE_CREDENTIAL_SECRET` stable once sites are enrolled. Changing it invalidates every site MQTT password and requires site reauthentication.
 
+## Site Lifecycle
+
+Use these two admin operations intentionally:
+
+- `DELETE /api/v1/sites/{site_id}` revokes a site. The registry record stays, the site is disabled, and the MQTT user is removed. Use this when you want an operational off switch without deleting history.
+- `DELETE /api/v1/sites/{site_id}/purge` permanently removes a site from the registry, local desired/runtime state, EMQX auth, and InfluxDB telemetry history. Use this when a site was enrolled by mistake, replaced, or must be fully removed.
+
+Example purge request:
+
+```bash
+curl -sS -X DELETE http://127.0.0.1:8000/api/v1/sites/<site_id>/purge   -H "Authorization: Bearer <DATA_HUB_ADMIN_TOKEN>"
+```
+
 ## InfluxDB Role
 
 InfluxDB is the long-term telemetry store in the current architecture. EMQX is not the historical database.

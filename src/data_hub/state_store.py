@@ -98,6 +98,13 @@ class StateStore:
             DesiredConfigPatch(enabled=False, commands_enabled=False),
         )
 
+    async def purge_site(self, site_id: str) -> None:
+        async with self._lock:
+            removed_desired = self._desired_configs.pop(site_id, None) is not None
+            self._runtime_state.pop(site_id, None)
+            if removed_desired:
+                await self._save_locked()
+
     async def get_desired(self, site_id: str) -> DesiredConfig | None:
         async with self._lock:
             return self._desired_configs.get(site_id)
