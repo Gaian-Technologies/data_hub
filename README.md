@@ -119,11 +119,33 @@ curl -sS -X POST http://127.0.0.1:8000/api/v1/admin/invites \
   -d '{
     "note": "first site",
     "max_uses": 1,
+    "expires_in_hours": 168,
     "commands_allowed": false
   }'
 ```
 
 The response includes `enrollment_token`. That is the value Home Assistant uses during managed setup.
+
+Invite request fields:
+
+- `note`: free-form operator label for your own tracking. It is not used by Home Assistant.
+- `max_uses`: maximum number of successful enrollments this token allows. Default: `1`. Set `null` for no use limit.
+- `expires_in_hours`: how long the token stays valid from the moment it is created. Default: `168` hours (7 days). Set `null` for no expiry.
+- `commands_allowed`: whether sites enrolled with this token are allowed to receive remote commands later. Default: `false`.
+
+Important behavior:
+
+- `commands_allowed=false` means the site can still publish telemetry, but remote commands cannot be enabled for that site later.
+- `commands_allowed=true` means the site is eligible for remote commands, but commands are still disabled until you explicitly enable them in desired config.
+- `max_uses` and `expires_in_hours` are enforced by `data_hub` when Home Assistant calls the enrollment endpoint.
+
+Invite response fields:
+
+- `enrollment_token`: the token Home Assistant enters during setup
+- `invite_id`: operator-facing record ID for the invite
+- `created_at`: when the invite was created
+- `expires_at`: when the invite becomes invalid
+- `used_count`: number of successful enrollments so far
 
 ## What Home Assistant Uses
 
