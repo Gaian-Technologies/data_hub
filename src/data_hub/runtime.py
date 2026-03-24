@@ -185,7 +185,7 @@ class HubRuntime:
         return EnrollmentResponse(
             site_id=site_id,
             mqtt_host=self.settings.resolve_public_mqtt_host(request_base_url),
-            mqtt_port=self.settings.mqtt_public_port,
+            mqtt_port=self.settings.mqtt_port,
             mqtt_transport=self.settings.mqtt_transport,
             mqtt_topic_prefix=self.settings.mqtt_topic_prefix,
             mqtt_username=mqtt_username,
