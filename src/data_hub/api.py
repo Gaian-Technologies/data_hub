@@ -171,7 +171,7 @@ def build_router() -> APIRouter:
         return {
             "auth": {
                 "managed_enrollment_endpoint": "/api/v1/enrollment",
-                "manual_auth_mode": "mqtt_username_password_over_tls",
+                "mqtt_auth_mode": "username_password_over_tls",
                 "admin_auth_mode": "bearer_token",
             },
             "allowed_command_services": sorted(ALLOWED_COMMAND_SERVICES),

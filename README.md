@@ -113,7 +113,10 @@ docker compose logs -f emqx
 Admin invite issuance stays private. Run it against the local backend using the admin bearer token from `.env`:
 
 ```bash
-curl -sS -X POST http://127.0.0.1:8000/api/v1/admin/invites   -H "Authorization: Bearer <DATA_HUB_ADMIN_TOKEN>"   -H "Content-Type: application/json"   -d '{
+curl -sS -X POST http://127.0.0.1:8000/api/v1/admin/invites \
+  -H "Authorization: Bearer <DATA_HUB_ADMIN_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{
     "note": "first site",
     "max_uses": 1,
     "commands_allowed": false
@@ -143,7 +146,8 @@ Use these two admin operations intentionally:
 Example purge request:
 
 ```bash
-curl -sS -X DELETE http://127.0.0.1:8000/api/v1/sites/<site_id>/purge   -H "Authorization: Bearer <DATA_HUB_ADMIN_TOKEN>"
+curl -sS -X DELETE http://127.0.0.1:8000/api/v1/sites/<site_id>/purge \
+  -H "Authorization: Bearer <DATA_HUB_ADMIN_TOKEN>"
 ```
 
 ## InfluxDB Role
