@@ -262,16 +262,42 @@ docker compose up -d --build
 
 ## 9. Router And Firewall Exposure
 
-Add router forwards:
+This deployment only needs two public inbound ports on the local machine:
 
-- `443/tcp` -> the Nginx host
-- `8883/tcp` -> the EMQX host
+- `443/tcp` for the Hub HTTPS endpoint on Nginx
+- `8883/tcp` for the EMQX MQTT TLS listener
+
+If `ufw` is enabled on the host, allow only those two inbound ports:
+
+```bash
+sudo ufw allow 443/tcp comment 'data_hub hub https'
+sudo ufw allow 8883/tcp comment 'data_hub mqtt tls'
+```
+
+Confirm the firewall state:
+
+```bash
+sudo ufw status verbose
+```
+
+For an IPv4-only rollout, do not publish `AAAA` records and review any IPv6 allow rules before exposing the host publicly.
+
+Then add router port-forwarding rules to the host LAN IP that runs Nginx and Docker Compose.
+For a Deco-style router UI, use `Custom` service entries with `TCP` only and keep the internal and external ports the same.
+
+Example values:
+
+- Hub API: service name `data_hub_https`, external port `443`, internal port `443`, internal IP `192.168.68.108`
+- MQTT TLS: service name `data_hub_mqtt_tls`, external port `8883`, internal port `8883`, internal IP `192.168.68.108`
 
 Keep these closed from the internet:
 
+- `80/tcp` unless you intentionally add an HTTP redirect or another ACME method later
 - `8000/tcp`
 - `18083/tcp`
 - `8086/tcp`
+
+After the firewall and router rules are in place, validate from an external network before distributing any enrollment tokens.
 
 ## 10. External Validation
 
