@@ -76,11 +76,7 @@ Fill at least these values before starting the stack:
 
 Keep `DATA_HUB_SITE_CREDENTIAL_SECRET` stable once real sites are enrolled. Changing it invalidates existing site MQTT passwords.
 
-Keep the EMQX TLS file paths pointed at the production certificate layout:
-
-- `DATA_HUB_EMQX_TLS_CERTFILE=/opt/emqx/certs/production/server/fullchain.pem`
-- `DATA_HUB_EMQX_TLS_KEYFILE=/opt/emqx/certs/production/server/privkey.pem`
-- `DATA_HUB_EMQX_TLS_CACERTFILE=/opt/emqx/certs/production/ca/ca.crt`
+EMQX reads the broker certificate from the repo-mounted `certs/` directory.
 
 ## 3. Create AWS Credentials For Certbot Route 53
 
@@ -187,7 +183,7 @@ Keep admin operations private.
 
 ## 6. Install The MQTT Certificate Into The Repo
 
-EMQX reads the broker certificate from the repo-mounted `certs/production/` layout, not directly from the Certbot live path.
+EMQX reads the broker certificate from the repo-mounted `certs/` directory, not directly from the Certbot live path.
 Use the helper script:
 
 ```bash

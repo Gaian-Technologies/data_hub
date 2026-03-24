@@ -31,17 +31,11 @@ done
 
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 project_dir=$(cd -- "${script_dir}/.." && pwd)
-target_ca_dir="${project_dir}/certs/production/ca"
-target_server_dir="${project_dir}/certs/production/server"
+target_cert_dir="${project_dir}/certs"
 
-install -d -m 0750 "$target_ca_dir" "$target_server_dir"
-install -m 0640 "$fullchain_src" "${target_server_dir}/fullchain.pem"
-install -m 0640 "$privkey_src" "${target_server_dir}/privkey.pem"
-
-if [[ ! -e "${target_ca_dir}/ca.crt" ]]; then
-    : > "${target_ca_dir}/ca.crt"
-    chmod 0640 "${target_ca_dir}/ca.crt"
-fi
+install -d -m 0750 "$target_cert_dir"
+install -m 0640 "$fullchain_src" "${target_cert_dir}/fullchain.pem"
+install -m 0640 "$privkey_src" "${target_cert_dir}/privkey.pem"
 
 mapfile -t emqx_ids < <(docker run --rm --entrypoint sh emqx/emqx:5.8 -c 'id -u emqx && id -g emqx')
 if [[ ${#emqx_ids[@]} -ne 2 ]]; then
@@ -50,7 +44,10 @@ if [[ ${#emqx_ids[@]} -ne 2 ]]; then
     exit 1
 fi
 
-chown "${emqx_ids[0]}:${emqx_ids[1]}"     "$target_ca_dir"     "$target_server_dir"     "${target_ca_dir}/ca.crt"     "${target_server_dir}/fullchain.pem"     "${target_server_dir}/privkey.pem"
+chown "${emqx_ids[0]}:${emqx_ids[1]}" \
+    "$target_cert_dir" \
+    "${target_cert_dir}/fullchain.pem" \
+    "${target_cert_dir}/privkey.pem"
 
 if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files nginx.service >/dev/null 2>&1; then
     systemctl reload nginx
@@ -64,4 +61,4 @@ fi
 docker compose -f "${project_dir}/docker-compose.yml" restart emqx
 
 printf 'Installed MQTT broker certificate files into %s and restarted EMQX.
-' "$target_server_dir"
+' "$target_cert_dir"

@@ -78,7 +78,7 @@ Internal-only values that must not be publicly exposed:
 
 ## Start The Stack
 
-After `.env` is filled and the MQTT broker certificate files are in `certs/production/`, start the stack:
+After `.env` is filled and the MQTT broker certificate files are in `certs/`, start the stack:
 
 ```bash
 docker compose up -d --build

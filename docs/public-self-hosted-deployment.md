@@ -34,7 +34,6 @@ Use this as the default deployment:
 
 Why this shape is the default:
 
-- it matches this repo exactly
 - it keeps the FastAPI backend and admin services off the public internet
 - it avoids transport rewrites or HTTP tunneling tricks
 - it keeps the public attack surface limited to `443` and `8883`
@@ -95,9 +94,6 @@ Important internal values:
 - `DATA_HUB_EMQX_API_USERNAME`
 - `DATA_HUB_EMQX_API_PASSWORD`
 - `DATA_HUB_EMQX_NODE_COOKIE`
-- `DATA_HUB_EMQX_TLS_CACERTFILE`
-- `DATA_HUB_EMQX_TLS_CERTFILE`
-- `DATA_HUB_EMQX_TLS_KEYFILE`
 - `DATA_HUB_INFLUX_URL=http://influxdb:8086`
 - `DATA_HUB_INFLUX_ORG`
 - `DATA_HUB_INFLUX_BUCKET`
@@ -120,13 +116,12 @@ Keep `DATA_HUB_SITE_CREDENTIAL_SECRET` stable after sites are enrolled. It is th
 The supported certificate layout is:
 
 - Hub API certificate: host Certbot live path, read directly by Nginx
-- MQTT broker certificate: [`certs/production/README.md`](/ssd2/Gaian/Workspace/data_hub/certs/production/README.md), read by EMQX
+- MQTT broker certificate: [`certs/README.md`](/ssd2/Gaian/Workspace/data_hub/certs/README.md), read by EMQX
 
 For the broker certificate inside the repo:
 
-- `certs/production/server/fullchain.pem`
-- `certs/production/server/privkey.pem`
-- `certs/production/ca/ca.crt`
+- `certs/fullchain.pem`
+- `certs/privkey.pem`
 
 Use [`scripts/reload_public_tls.sh`](/ssd2/Gaian/Workspace/data_hub/scripts/reload_public_tls.sh) to copy the broker certificate from the host Certbot live path into this layout and restart EMQX.
 

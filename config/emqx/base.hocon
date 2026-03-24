@@ -1,8 +1,3 @@
-# Listener TLS file paths default to the development certificate layout and
-# can be overridden by Docker Compose via:
-#   EMQX_LISTENERS__SSL__DEFAULT__SSL_OPTIONS__CACERTFILE
-#   EMQX_LISTENERS__SSL__DEFAULT__SSL_OPTIONS__CERTFILE
-#   EMQX_LISTENERS__SSL__DEFAULT__SSL_OPTIONS__KEYFILE
 listeners.tcp.default.enable = false
 listeners.ws.default.enable = false
 listeners.wss.default.enable = false
@@ -11,9 +6,9 @@ listeners.ssl.default {
   bind = "0.0.0.0:8883"
   max_connections = 1024000
   ssl_options {
-    cacertfile = "/opt/emqx/certs/generated/ca/ca.crt"
-    certfile = "/opt/emqx/certs/generated/server/server.crt"
-    keyfile = "/opt/emqx/certs/generated/server/server.key"
+    cacertfile = "/etc/ssl/certs/ca-certificates.crt"
+    certfile = "/opt/emqx/certs/fullchain.pem"
+    keyfile = "/opt/emqx/certs/privkey.pem"
     verify = verify_none
     fail_if_no_peer_cert = false
     versions = ["tlsv1.2", "tlsv1.3"]
