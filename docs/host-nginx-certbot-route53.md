@@ -94,6 +94,30 @@ These values are intentionally no longer repeated in `.env`; Docker Compose deri
 The `/opt/certbot-route53/bin/certbot --dns-route53` command needs AWS credentials on the local host.
 Use a dedicated IAM user with a minimal Route 53 policy and store the access key in the default shared credentials file.
 
+e.g minimal policy for dedicated IAM user on AWS :
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "route53:ListHostedZones",
+      "Resource": "*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": "route53:GetChange",
+      "Resource": "arn:aws:route53:::change/*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": "route53:ChangeResourceRecordSets",
+      "Resource": "arn:aws:route53:::hostedzone/YOUR_HOSTED_ZONE_ID"
+    }
+  ]
+}
+```
+
 Create the credentials file on the host if it does not already exist:
 
 ```bash
