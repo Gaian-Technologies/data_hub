@@ -64,7 +64,40 @@ These values are intentionally no longer repeated in `.env`; Docker Compose deri
 - `DOCKER_INFLUXDB_INIT_BUCKET`
 - `DOCKER_INFLUXDB_INIT_ADMIN_TOKEN`
 
-## 3. Nginx Public Vhost
+## 3. AWS Credentials For Certbot Route 53
+
+The `certbot --dns-route53` plugin needs AWS credentials on the local host.
+Use a dedicated IAM user with a minimal Route 53 policy and store the access key in the default shared credentials file.
+
+Create the credentials file on the host if it does not already exist:
+
+```bash
+mkdir -p ~/.aws
+chmod 700 ~/.aws
+nano ~/.aws/credentials
+```
+
+Use standard INI format:
+
+```ini
+[default]
+aws_access_key_id = REPLACE_WITH_YOUR_ACCESS_KEY_ID
+aws_secret_access_key = REPLACE_WITH_YOUR_SECRET_ACCESS_KEY
+```
+
+Then lock the file down:
+
+```bash
+chmod 600 ~/.aws/credentials
+```
+
+Notes:
+
+- do not commit this file or copy it into the repo
+- do not paste the secret into shell history or shared notes
+- the current Ubuntu Certbot Route 53 plugin reads the default AWS shared credentials chain, so `~/.aws/credentials` is the cleanest operator path
+
+## 4. Nginx Public Vhost
 
 Install the repo-provided Nginx snippets:
 
@@ -90,7 +123,7 @@ This vhost only exposes:
 
 Admin endpoints remain private.
 
-## 4. Issue Public Certificates With Certbot
+## 5. Issue Public Certificates With Certbot
 
 Install Certbot and the Route 53 DNS plugin using your distro packages or your standard host tooling.
 
@@ -114,7 +147,7 @@ Nginx reads the Hub certificate directly from:
 EMQX does not read directly from the Certbot live path in this repo layout.
 The broker cert must be copied into `certs/production/`.
 
-## 5. Install The MQTT Broker Certificate Into The Repo
+## 6. Install The MQTT Broker Certificate Into The Repo
 
 Use the repo-provided helper:
 
@@ -130,7 +163,7 @@ This does all of the following:
 - reloads Nginx
 - restarts EMQX
 
-## 6. Install A Renewal Hook
+## 7. Install A Renewal Hook
 
 Certbot deploy hooks run without arguments, so create a tiny host wrapper that points at the MQTT live directory:
 
@@ -149,13 +182,13 @@ Then dry-run renewal:
 sudo certbot renew --dry-run
 ```
 
-## 7. Start The Stack
+## 8. Start The Stack
 
 ```bash
 docker compose up -d --build
 ```
 
-## 8. Router And Firewall Exposure
+## 9. Router And Firewall Exposure
 
 Add router forwards:
 
@@ -168,7 +201,7 @@ Keep these closed from the internet:
 - `18083/tcp`
 - `8086/tcp`
 
-## 9. External Validation
+## 10. External Validation
 
 From an external network:
 
@@ -197,7 +230,7 @@ Verify the local-only admin path still works from the host:
 curl http://127.0.0.1:8000/health
 ```
 
-## 10. First Enrollment Test
+## 11. First Enrollment Test
 
 1. Create an invite from the host against `127.0.0.1:8000`.
 2. On a Home Assistant instance outside your LAN, run managed setup.
