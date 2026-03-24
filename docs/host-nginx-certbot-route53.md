@@ -1,18 +1,43 @@
 # Host Nginx + Certbot + Route 53 Runbook
 
 This runbook is the operator path for the public self-hosted deployment.
-It assumes:
+It is written to be reproducible on a fresh Ubuntu host that will run the current Docker Compose stack from this repo locally.
 
-- host-level Nginx
-- Certbot with the Route 53 DNS plugin
+The documented host-side components are:
+
+- Nginx installed from Ubuntu packages
+- a dedicated Python virtual environment for `certbot` and `certbot-dns-route53`
+- AWS shared credentials stored in `~/.aws/credentials`
 - `hub.<domain>` for the API
 - `mqtt.<domain>` for the broker
-- the current Docker Compose stack from this repo
+
+If the host already has other web servers, reverse proxies, or Certbot packages installed, do not assume they are usable for this deployment.
+Either remove the conflicting services or isolate this deployment from them before continuing.
 
 Use this alongside
 [`docs/public-self-hosted-deployment.md`](/ssd2/Gaian/Workspace/data_hub/docs/public-self-hosted-deployment.md).
 
-## 1. DNS And Host Prep
+## 1. Host Package Install And DNS Prep
+
+On a fresh Ubuntu host, install the required packages first:
+
+```bash
+sudo apt update
+sudo apt install -y nginx python3 python3-venv
+```
+
+Create a dedicated Certbot virtual environment for this deployment.
+This runbook intentionally does not rely on the distro `certbot` package, because host Python and OpenSSL drift can break it.
+
+```bash
+sudo mkdir -p /opt/certbot-route53
+sudo chown "$USER":"$USER" /opt/certbot-route53
+python3 -m venv /opt/certbot-route53
+/opt/certbot-route53/bin/pip install --upgrade pip
+/opt/certbot-route53/bin/pip install certbot certbot-dns-route53
+```
+
+If the host already has another service bound to `80/tcp` or `443/tcp`, stop and remove that conflict before enabling the final Nginx site for this deployment.
 
 In Route 53:
 
@@ -66,7 +91,7 @@ These values are intentionally no longer repeated in `.env`; Docker Compose deri
 
 ## 3. AWS Credentials For Certbot Route 53
 
-The `certbot --dns-route53` plugin needs AWS credentials on the local host.
+The `/opt/certbot-route53/bin/certbot --dns-route53` command needs AWS credentials on the local host.
 Use a dedicated IAM user with a minimal Route 53 policy and store the access key in the default shared credentials file.
 
 Create the credentials file on the host if it does not already exist:
@@ -125,18 +150,18 @@ Admin endpoints remain private.
 
 ## 5. Issue Public Certificates With Certbot
 
-Install Certbot and the Route 53 DNS plugin using your distro packages or your standard host tooling.
+Use the dedicated virtualenv Certbot binary created in Step 1.
 
 Issue the Hub API cert:
 
 ```bash
-sudo certbot certonly --dns-route53 -d hub.example.com
+sudo /opt/certbot-route53/bin/certbot certonly --dns-route53 -d hub.example.com
 ```
 
 Issue the MQTT broker cert:
 
 ```bash
-sudo certbot certonly --dns-route53 -d mqtt.example.com
+sudo /opt/certbot-route53/bin/certbot certonly --dns-route53 -d mqtt.example.com
 ```
 
 Nginx reads the Hub certificate directly from:
@@ -179,7 +204,7 @@ sudo chmod 0755 /etc/letsencrypt/renewal-hooks/deploy/data_hub_public_tls.sh
 Then dry-run renewal:
 
 ```bash
-sudo certbot renew --dry-run
+sudo /opt/certbot-route53/bin/certbot renew --dry-run
 ```
 
 ## 8. Start The Stack
