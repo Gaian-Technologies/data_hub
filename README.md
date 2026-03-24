@@ -108,6 +108,44 @@ or for something specific (e.g emqx MQTT broker):
 docker compose logs -f emqx
 ```
 
+## Shutdown And Retention
+
+For a normal clean shutdown:
+
+```bash
+docker compose stop
+```
+
+To stop and remove the containers while keeping all persisted data:
+
+```bash
+docker compose down
+```
+
+To start the stack again:
+
+```bash
+docker compose up -d
+```
+
+What is retained across `stop` and `down`:
+
+- InfluxDB telemetry history in the `influxdb-data` Docker volume
+- enrolled sites, invite records, and desired config in the `data-hub-data` Docker volume
+- EMQX broker data in the `emqx-data` Docker volume
+- your `.env`, EMQX config, and broker TLS certificate files on the host
+
+What is not retained:
+
+- live MQTT connections
+- in-memory runtime state such as the latest heartbeat/report snapshot until sites reconnect and publish again
+
+Important risk boundary:
+
+- `docker compose down` is safe for normal maintenance and does not delete volumes
+- `docker compose down -v` is destructive and removes the persisted Docker volumes, including telemetry history and site registry state
+- an abrupt host shutdown can interrupt in-flight telemetry or command traffic, but there is no special shutdown sequence beyond stopping the Compose stack cleanly
+
 ## Create An Enrollment Token
 
 Admin invite issuance stays private. Run it against the local backend using the admin bearer token from `.env`:
