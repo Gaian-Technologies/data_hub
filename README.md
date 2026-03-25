@@ -137,13 +137,14 @@ What is retained across `stop` and `down`:
 
 What is not retained:
 
-- live MQTT connections
+- live MQTT connections at the moment of shutdown
 - in-memory runtime state such as the latest heartbeat/report snapshot until sites reconnect and publish again
 
 Important risk boundary:
 
 - `docker compose down` is safe for normal maintenance and does not delete volumes
 - `docker compose down -v` is destructive and removes the persisted Docker volumes, including telemetry history and site registry state
+- after the stack starts again, enrolled Home Assistant sites automatically reconnect to MQTT using their persisted credentials
 - an abrupt host shutdown can interrupt in-flight telemetry or command traffic, but there is no special shutdown sequence beyond stopping the Compose stack cleanly
 
 ## Create An Enrollment Token
