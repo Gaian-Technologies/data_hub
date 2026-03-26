@@ -10,28 +10,6 @@ TELEMETRY_SCHEMA: Final[str] = "telemetry_batch.v1"
 DESIRED_SCHEMA: Final[str] = "desired_config.v1"
 REPORTED_SCHEMA: Final[str] = "reported_state.v1"
 HEARTBEAT_SCHEMA: Final[str] = "heartbeat.v1"
-COMMAND_REQUEST_SCHEMA: Final[str] = "command_request.v1"
-COMMAND_ACK_SCHEMA: Final[str] = "command_ack.v1"
-
-ALLOWED_COMMAND_SERVICES: Final[frozenset[str]] = frozenset(
-    {
-        "button.press",
-        "cover.close_cover",
-        "cover.open_cover",
-        "cover.stop_cover",
-        "homeassistant.toggle",
-        "homeassistant.turn_off",
-        "homeassistant.turn_on",
-        "input_boolean.toggle",
-        "input_boolean.turn_off",
-        "input_boolean.turn_on",
-        "input_number.set_value",
-        "input_select.select_option",
-        "number.set_value",
-        "scene.turn_on",
-        "select.select_option",
-    }
-)
 
 
 def utcnow() -> datetime:
@@ -62,14 +40,6 @@ def heartbeat_topic(prefix: str, site_id: str) -> str:
     return f"{site_root(prefix, site_id)}/heartbeat"
 
 
-def command_request_topic(prefix: str, site_id: str) -> str:
-    return f"{site_root(prefix, site_id)}/commands/request"
-
-
-def command_ack_topic(prefix: str, site_id: str) -> str:
-    return f"{site_root(prefix, site_id)}/commands/ack"
-
-
 def telemetry_subscription(prefix: str) -> str:
     return f"{normalize_topic_prefix(prefix)}/sites/+/telemetry"
 
@@ -80,10 +50,6 @@ def reported_subscription(prefix: str) -> str:
 
 def heartbeat_subscription(prefix: str) -> str:
     return f"{normalize_topic_prefix(prefix)}/sites/+/heartbeat"
-
-
-def command_ack_subscription(prefix: str) -> str:
-    return f"{normalize_topic_prefix(prefix)}/sites/+/commands/ack"
 
 
 def parse_site_channel(prefix: str, topic: str) -> tuple[str, str] | None:

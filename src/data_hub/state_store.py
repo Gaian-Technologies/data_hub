@@ -8,7 +8,6 @@ from pathlib import Path
 
 from .config import Settings
 from .models import (
-    CommandAck,
     DesiredConfig,
     DesiredConfigPatch,
     Heartbeat,
@@ -38,7 +37,7 @@ class StateStore:
 
         async with self._lock:
             self._desired_configs = {
-                site_id: DesiredConfig.model_validate(payload)
+                site_id: DesiredConfig.model_validate(_migrate_desired_payload(payload))
                 for site_id, payload in desired_payloads.items()
             }
 
@@ -49,8 +48,6 @@ class StateStore:
     async def ensure_default_desired(
         self,
         site_id: str,
-        *,
-        commands_enabled: bool = False,
     ) -> DesiredConfig | None:
         async with self._lock:
             if site_id in self._desired_configs:
@@ -60,7 +57,6 @@ class StateStore:
                 site_id=site_id,
                 config_version=1,
                 enabled=True,
-                commands_enabled=commands_enabled,
                 telemetry_interval_seconds=self._settings.default_telemetry_interval_seconds,
                 heartbeat_interval_seconds=self._settings.default_heartbeat_interval_seconds,
                 updated_at=utcnow(),
@@ -77,7 +73,6 @@ class StateStore:
                     site_id=site_id,
                     config_version=0,
                     enabled=True,
-                    commands_enabled=False,
                     telemetry_interval_seconds=self._settings.default_telemetry_interval_seconds,
                     heartbeat_interval_seconds=self._settings.default_heartbeat_interval_seconds,
                     updated_at=utcnow(),
@@ -98,7 +93,7 @@ class StateStore:
     async def disable_site(self, site_id: str) -> DesiredConfig:
         return await self.update_desired(
             site_id,
-            DesiredConfigPatch(enabled=False, commands_enabled=False),
+            DesiredConfigPatch(enabled=False),
         )
 
     async def purge_site(self, site_id: str) -> None:
@@ -139,14 +134,6 @@ class StateStore:
             runtime.last_telemetry_at = batch.sent_at
             runtime.last_sequence = batch.sequence
 
-    async def record_command_ack(self, ack: CommandAck) -> None:
-        async with self._lock:
-            runtime = self._runtime_state.setdefault(
-                ack.site_id,
-                SiteRuntimeState(site_id=ack.site_id),
-            )
-            runtime.last_command_ack_at = ack.sent_at
-
     async def list_site_statuses(self) -> list[SiteStatus]:
         async with self._lock:
             site_ids = sorted(set(self._desired_configs) | set(self._runtime_state))
@@ -176,3 +163,9 @@ class StateStore:
         tmp_path = self._path.with_suffix(".tmp")
         tmp_path.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
         tmp_path.replace(self._path)
+
+
+def _migrate_desired_payload(payload: dict) -> dict:
+    migrated = dict(payload)
+    migrated.pop("commands_enabled", None)
+    return migrated

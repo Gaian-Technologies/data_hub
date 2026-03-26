@@ -3,21 +3,17 @@ from __future__ import annotations
 import asyncio
 import json
 from typing import AsyncIterator
-import uuid
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from .models import (
-    CommandDispatchRequest,
-    CommandRequest,
     DesiredConfigPatch,
     EnrollmentRequest,
     HealthResponse,
     InviteCreateRequest,
 )
-from .protocol import ALLOWED_COMMAND_SERVICES, utcnow
 from .runtime import HubRuntime
 from .site_registry import InviteValidationError, SiteNotFoundError, SiteRegistrationError
 
@@ -95,40 +91,6 @@ def build_router() -> APIRouter:
             raise HTTPException(status_code=400, detail={"error": str(err)}) from err
         return _dump_json(desired)
 
-    @router.post("/api/v1/sites/{site_id}/commands")
-    async def send_command(
-        site_id: str,
-        body: CommandDispatchRequest,
-        request: Request,
-        _admin: None = Depends(require_admin),
-    ) -> dict:
-        runtime = get_runtime(request)
-
-        if body.service not in ALLOWED_COMMAND_SERVICES:
-            raise HTTPException(
-                status_code=400,
-                detail={
-                    "error": "service_not_allowed",
-                    "allowed_services": sorted(ALLOWED_COMMAND_SERVICES),
-                },
-            )
-
-        command = CommandRequest(
-            site_id=site_id,
-            command_id=str(uuid.uuid4()),
-            entity_id=body.entity_id,
-            service=body.service,
-            service_data=body.service_data,
-            issued_at=utcnow(),
-        )
-        try:
-            dispatched = await runtime.dispatch_command(command)
-        except SiteNotFoundError as err:
-            raise HTTPException(status_code=404, detail={"error": "site_not_found"}) from err
-        except SiteRegistrationError as err:
-            raise HTTPException(status_code=400, detail={"error": str(err)}) from err
-        return _dump_json(dispatched)
-
     @router.post("/api/v1/sites/{site_id}/credentials/rotate")
     async def rotate_credentials(
         site_id: str,
@@ -174,15 +136,12 @@ def build_router() -> APIRouter:
                 "mqtt_auth_mode": "username_password_over_tls",
                 "admin_auth_mode": "bearer_token",
             },
-            "allowed_command_services": sorted(ALLOWED_COMMAND_SERVICES),
             "topic_prefix_shape": "<topic_prefix>/sites/<site_id>/<channel>",
             "channels": [
                 "telemetry",
                 "desired",
                 "reported",
                 "heartbeat",
-                "commands/request",
-                "commands/ack",
             ],
         }
 

@@ -10,7 +10,7 @@ Use it alongside [`docs/public-self-hosted-deployment.md`](/ssd2/Gaian/Workspace
 The supported system exposes two different public protocols:
 
 - HTTPS for Home Assistant enrollment against the Hub API
-- MQTT over TLS for ongoing telemetry and command traffic
+- MQTT over TLS for ongoing telemetry traffic
 
 This leads to a clean split of responsibility on the host:
 
@@ -128,7 +128,7 @@ Lock the file down:
 chmod 600 ~/.aws/credentials
 ```
 
-The supported command pattern is to run Certbot with `sudo` while explicitly pointing it at the operator credential file:
+The supported invocation pattern is to run Certbot with `sudo` while explicitly pointing it at the operator credential file:
 
 ```bash
 sudo AWS_SHARED_CREDENTIALS_FILE=/home/<user>/.aws/credentials   /opt/certbot-route53/bin/certbot certonly --dns-route53 -d hub.<domain> --dry-run

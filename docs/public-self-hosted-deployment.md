@@ -15,7 +15,7 @@ The working managed-enrollment flow is:
 2. `data_hub` validates the `enrollment_token`.
 3. `data_hub` returns MQTT connection details.
 4. Home Assistant connects directly to `mqtt.example.com:8883` over TLS.
-5. Telemetry, desired config, heartbeats, and commands all flow over MQTT.
+5. Telemetry, desired config, and heartbeats all flow over MQTT.
 6. `data_hub` consumes telemetry from MQTT and writes it to InfluxDB.
 
 That means the supported design needs two public surfaces:

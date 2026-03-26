@@ -2,7 +2,7 @@
 
 `data_hub` is the hosted side of the system. It runs three services as one stack:
 
-- a FastAPI service for enrollment, policy, site administration, and command dispatch
+- a FastAPI service for enrollment, policy, and site administration
 - EMQX as the public MQTT broker
 - InfluxDB as the private time-series database for telemetry history
 
@@ -14,7 +14,7 @@ The supported workflow is the production workflow validated in this repo:
 2. `data_hub` validates the `enrollment_token`.
 3. `data_hub` returns MQTT broker connection details.
 4. Home Assistant connects directly to the public MQTT broker over TLS.
-5. Telemetry, desired config, heartbeats, and command traffic flow over MQTT.
+5. Telemetry, desired config, and heartbeats flow over MQTT.
 6. `data_hub` consumes telemetry from MQTT and writes it to InfluxDB.
 
 This means the supported system has two public network surfaces and one internal data store:
@@ -145,7 +145,7 @@ Important risk boundary:
 - `docker compose down` is safe for normal maintenance and does not delete volumes
 - `docker compose down -v` is destructive and removes the persisted Docker volumes, including telemetry history and site registry state
 - after the stack starts again, enrolled Home Assistant sites automatically reconnect to MQTT using their persisted credentials
-- an abrupt host shutdown can interrupt in-flight telemetry or command traffic, but there is no special shutdown sequence beyond stopping the Compose stack cleanly
+- an abrupt host shutdown can interrupt in-flight telemetry traffic, but there is no special shutdown sequence beyond stopping the Compose stack cleanly
 
 ## Create An Enrollment Token
 
@@ -158,8 +158,7 @@ curl -sS -X POST http://127.0.0.1:8000/api/v1/admin/invites \
   -d '{
     "note": "first site",
     "max_uses": 1,
-    "expires_in_hours": 168,
-    "commands_allowed": false
+    "expires_in_hours": 168
   }'
 ```
 
@@ -170,12 +169,9 @@ Invite request fields:
 - `note`: free-form operator label for your own tracking. It is not used by Home Assistant.
 - `max_uses`: maximum number of successful enrollments this token allows. Default: `1`. Set `null` for no use limit.
 - `expires_in_hours`: how long the token stays valid from the moment it is created. Default: `168` hours (7 days). Set `null` for no expiry.
-- `commands_allowed`: whether sites enrolled with this token are allowed to receive remote commands later. Default: `false`.
 
 Important behavior:
 
-- `commands_allowed=false` means the site can still publish telemetry, but remote commands cannot be enabled for that site later.
-- `commands_allowed=true` means the site is eligible for remote commands, but commands are still disabled until you explicitly enable them in desired config.
 - `max_uses` and `expires_in_hours` are enforced by `data_hub` when Home Assistant calls the enrollment endpoint.
 
 Invite response fields:

@@ -7,7 +7,6 @@ from .config import Settings
 from .emqx_admin import EmqxAdminClient
 from .influx_writer import InfluxWriter
 from .models import (
-    CommandRequest,
     DesiredConfig,
     DesiredConfigPatch,
     EnrollmentRequest,
@@ -77,17 +76,13 @@ class HubRuntime:
             password = self._site_password(rotated_site)
             await self.emqx_admin.ensure_user(rotated_site.mqtt_username, password)
             await self.site_registry.mark_invite_used(invite.invite_id)
-            desired = await self.state_store.ensure_default_desired(
-                rotated_site.site_id,
-                commands_enabled=rotated_site.commands_allowed,
-            )
+            desired = await self.state_store.ensure_default_desired(rotated_site.site_id)
             if desired is not None and self.mqtt_service.is_connected:
                 await self.mqtt_service.publish_desired(desired)
             return self._build_enrollment_response(
                 site_id=rotated_site.site_id,
                 mqtt_username=rotated_site.mqtt_username,
                 mqtt_password=password,
-                commands_allowed=rotated_site.commands_allowed,
             )
 
         site_id = requested_site_id or await self._generate_unique_site_id()
@@ -100,7 +95,6 @@ class HubRuntime:
                 site_id=site_id,
                 mqtt_username=site_id,
                 credential_version=credential_version,
-                commands_allowed=invite.commands_allowed,
                 invite_id=invite.invite_id,
             )
         except Exception:
@@ -108,10 +102,7 @@ class HubRuntime:
             raise
 
         await self.site_registry.mark_invite_used(invite.invite_id)
-        desired = await self.state_store.ensure_default_desired(
-            site.site_id,
-            commands_enabled=site.commands_allowed,
-        )
+        desired = await self.state_store.ensure_default_desired(site.site_id)
         if desired is not None and self.mqtt_service.is_connected:
             await self.mqtt_service.publish_desired(desired)
 
@@ -119,7 +110,6 @@ class HubRuntime:
             site_id=site.site_id,
             mqtt_username=site.mqtt_username,
             mqtt_password=password,
-            commands_allowed=site.commands_allowed,
         )
 
     async def rotate_site_credentials(self, site_id: str) -> SiteCredentialRotationResponse:
@@ -161,21 +151,11 @@ class HubRuntime:
         )
 
     async def update_site_desired(self, site_id: str, patch: DesiredConfigPatch) -> DesiredConfig:
-        site = await self.site_registry.require_site(site_id)
-        if patch.commands_enabled and not site.commands_allowed:
-            raise SiteRegistrationError("commands_not_allowed_for_site")
+        await self.site_registry.require_site(site_id)
         desired = await self.state_store.update_desired(site_id, patch)
         if self.mqtt_service.is_connected:
             await self.mqtt_service.publish_desired(desired)
         return desired
-
-    async def dispatch_command(self, command: CommandRequest) -> CommandRequest:
-        await self.site_registry.require_site(command.site_id)
-        desired = await self.state_store.get_desired(command.site_id)
-        if desired is None or not desired.commands_enabled:
-            raise SiteRegistrationError("commands_disabled_for_site")
-        await self.mqtt_service.publish_command(command)
-        return command
 
     async def list_site_statuses(self) -> list[SiteStatus]:
         state_statuses = {status.site_id: status for status in await self.state_store.list_site_statuses()}
@@ -221,7 +201,6 @@ class HubRuntime:
         site_id: str,
         mqtt_username: str,
         mqtt_password: str,
-        commands_allowed: bool,
     ) -> EnrollmentResponse:
         return EnrollmentResponse(
             site_id=site_id,
@@ -232,5 +211,4 @@ class HubRuntime:
             mqtt_username=mqtt_username,
             mqtt_password=mqtt_password,
             hub_url=self.settings.resolve_public_api_url(),
-            commands_allowed=commands_allowed,
         )

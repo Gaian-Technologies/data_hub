@@ -13,10 +13,8 @@ from paho.mqtt import client as mqtt
 from .bus import EventBus
 from .config import Settings
 from .influx_writer import InfluxWriter
-from .models import CommandAck, CommandRequest, DesiredConfig, Heartbeat, ReportedState, TelemetryBatch
+from .models import DesiredConfig, Heartbeat, ReportedState, TelemetryBatch
 from .protocol import (
-    command_ack_subscription,
-    command_request_topic,
     desired_topic,
     heartbeat_subscription,
     parse_site_channel,
@@ -63,15 +61,6 @@ class MqttService:
         payload = desired.model_dump(mode="json", by_alias=True)
         await self.publish_json(desired_topic(self._settings.mqtt_topic_prefix, desired.site_id), payload, retain=True)
         await self._event_bus.publish("desired_config", payload)
-
-    async def publish_command(self, command: CommandRequest) -> None:
-        payload = command.model_dump(mode="json", by_alias=True)
-        await self.publish_json(
-            command_request_topic(self._settings.mqtt_topic_prefix, command.site_id),
-            payload,
-            retain=False,
-        )
-        await self._event_bus.publish("command_request", payload)
 
     async def publish_json(
         self,
@@ -132,7 +121,6 @@ class MqttService:
             (telemetry_subscription(self._settings.mqtt_topic_prefix), 1),
             (reported_subscription(self._settings.mqtt_topic_prefix), 1),
             (heartbeat_subscription(self._settings.mqtt_topic_prefix), 1),
-            (command_ack_subscription(self._settings.mqtt_topic_prefix), 1),
         ]
         for topic, qos in subscriptions:
             result, _mid = self._client.subscribe(topic, qos=qos)
@@ -222,7 +210,10 @@ class MqttService:
                 return
 
             if channel == "reported":
-                reported = ReportedState.model_validate_json(raw_message)
+                payload = json.loads(raw_message)
+                payload.pop("command_entities", None)
+                payload.pop("commands_enabled", None)
+                reported = ReportedState.model_validate(payload)
                 await self._state_store.record_reported(reported)
                 await self._event_bus.publish("reported_state", reported.model_dump(mode="json", by_alias=True))
                 return
@@ -231,12 +222,6 @@ class MqttService:
                 heartbeat = Heartbeat.model_validate_json(raw_message)
                 await self._state_store.record_heartbeat(heartbeat)
                 await self._event_bus.publish("heartbeat", heartbeat.model_dump(mode="json", by_alias=True))
-                return
-
-            if channel == "commands/ack":
-                ack = CommandAck.model_validate_json(raw_message)
-                await self._state_store.record_command_ack(ack)
-                await self._event_bus.publish("command_ack", ack.model_dump(mode="json", by_alias=True))
                 return
 
             LOGGER.warning("Ignoring unhandled channel %s for topic %s", channel, topic)

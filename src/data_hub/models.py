@@ -6,8 +6,6 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .protocol import (
-    COMMAND_ACK_SCHEMA,
-    COMMAND_REQUEST_SCHEMA,
     DESIRED_SCHEMA,
     HEARTBEAT_SCHEMA,
     REPORTED_SCHEMA,
@@ -53,7 +51,6 @@ class DesiredConfig(BaseModel):
     site_id: str
     config_version: int
     enabled: bool
-    commands_enabled: bool = False
     telemetry_interval_seconds: int
     heartbeat_interval_seconds: int
     updated_at: datetime
@@ -70,7 +67,6 @@ class DesiredConfigPatch(BaseModel):
     model_config = STRICT_MODEL_CONFIG
 
     enabled: bool | None = None
-    commands_enabled: bool | None = None
     telemetry_interval_seconds: int | None = None
     heartbeat_interval_seconds: int | None = None
 
@@ -89,9 +85,7 @@ class ReportedState(BaseModel):
     site_id: str
     connected: bool
     selected_entities: list[str]
-    command_entities: list[str]
     telemetry_enabled: bool
-    commands_enabled: bool
     telemetry_interval_seconds: int
     heartbeat_interval_seconds: int
     applied_config_version: int
@@ -110,53 +104,6 @@ class Heartbeat(BaseModel):
     sent_at: datetime
 
 
-class CommandRequest(BaseModel):
-    model_config = PROTOCOL_MODEL_CONFIG
-
-    message_schema: Literal[COMMAND_REQUEST_SCHEMA] = _schema_field(COMMAND_REQUEST_SCHEMA)
-    site_id: str
-    command_id: str
-    entity_id: str
-    service: str
-    service_data: dict[str, Any] = Field(default_factory=dict)
-    issued_at: datetime
-
-    @field_validator("service")
-    @classmethod
-    def validate_service_format(cls, value: str) -> str:
-        if "." not in value:
-            raise ValueError("service must be in the form <domain>.<service>")
-        return value
-
-
-class CommandDispatchRequest(BaseModel):
-    model_config = STRICT_MODEL_CONFIG
-
-    entity_id: str
-    service: str
-    service_data: dict[str, Any] = Field(default_factory=dict)
-
-    @field_validator("service")
-    @classmethod
-    def validate_service_format(cls, value: str) -> str:
-        if "." not in value:
-            raise ValueError("service must be in the form <domain>.<service>")
-        return value
-
-
-class CommandAck(BaseModel):
-    model_config = PROTOCOL_MODEL_CONFIG
-
-    message_schema: Literal[COMMAND_ACK_SCHEMA] = _schema_field(COMMAND_ACK_SCHEMA)
-    site_id: str
-    command_id: str
-    entity_id: str
-    service: str
-    status: Literal["completed", "failed", "rejected"]
-    reason: str | None = None
-    sent_at: datetime
-
-
 class EventEnvelope(BaseModel):
     model_config = STRICT_MODEL_CONFIG
 
@@ -171,7 +118,6 @@ class SiteRegistration(BaseModel):
     site_id: str
     mqtt_username: str
     credential_version: int = 1
-    commands_allowed: bool = False
     created_at: datetime
     updated_at: datetime
     revoked_at: datetime | None = None
@@ -185,7 +131,6 @@ class InviteRecord(BaseModel):
     note: str = ""
     max_uses: int | None = None
     used_count: int = 0
-    commands_allowed: bool = False
     created_at: datetime
     expires_at: datetime | None = None
     revoked_at: datetime | None = None
@@ -198,7 +143,6 @@ class InviteCreateRequest(BaseModel):
     note: str = ""
     max_uses: int | None = 1
     expires_in_hours: int | None = 168
-    commands_allowed: bool = False
 
     @field_validator("max_uses", "expires_in_hours")
     @classmethod
@@ -230,7 +174,6 @@ class EnrollmentResponse(BaseModel):
     mqtt_username: str
     mqtt_password: str
     hub_url: str
-    commands_allowed: bool = False
 
 
 class SiteCredentialRotationResponse(BaseModel):
@@ -257,7 +200,6 @@ class SiteRuntimeState(BaseModel):
     last_telemetry_at: datetime | None = None
     last_heartbeat_at: datetime | None = None
     last_reported_at: datetime | None = None
-    last_command_ack_at: datetime | None = None
     last_sequence: int | None = None
     reported: ReportedState | None = None
 

@@ -51,7 +51,6 @@ class SiteRegistry:
             note=request.note.strip(),
             max_uses=request.max_uses,
             used_count=0,
-            commands_allowed=request.commands_allowed,
             created_at=created_at,
             expires_at=expires_at,
             revoked_at=None,
@@ -91,7 +90,6 @@ class SiteRegistry:
         site_id: str,
         mqtt_username: str,
         credential_version: int,
-        commands_allowed: bool,
         invite_id: str | None,
     ) -> SiteRegistration:
         normalized_site_id = normalize_site_id(site_id)
@@ -100,7 +98,6 @@ class SiteRegistry:
             site_id=normalized_site_id,
             mqtt_username=mqtt_username,
             credential_version=credential_version,
-            commands_allowed=commands_allowed,
             created_at=now,
             updated_at=now,
             revoked_at=None,
@@ -186,7 +183,6 @@ class SiteRegistry:
                     note TEXT NOT NULL,
                     max_uses INTEGER,
                     used_count INTEGER NOT NULL DEFAULT 0,
-                    commands_allowed INTEGER NOT NULL DEFAULT 0,
                     created_at TEXT NOT NULL,
                     expires_at TEXT,
                     revoked_at TEXT,
@@ -200,7 +196,6 @@ class SiteRegistry:
                     site_id TEXT PRIMARY KEY,
                     mqtt_username TEXT NOT NULL UNIQUE,
                     credential_version INTEGER NOT NULL DEFAULT 1,
-                    commands_allowed INTEGER NOT NULL DEFAULT 0,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
                     revoked_at TEXT,
@@ -235,12 +230,11 @@ class SiteRegistry:
                     note,
                     max_uses,
                     used_count,
-                    commands_allowed,
                     created_at,
                     expires_at,
                     revoked_at,
                     last_used_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     invite.invite_id,
@@ -248,7 +242,6 @@ class SiteRegistry:
                     invite.note,
                     invite.max_uses,
                     invite.used_count,
-                    int(invite.commands_allowed),
                     invite.created_at.isoformat(),
                     invite.expires_at.isoformat() if invite.expires_at else None,
                     invite.revoked_at.isoformat() if invite.revoked_at else None,
@@ -261,7 +254,7 @@ class SiteRegistry:
         with self._connect() as connection:
             row = connection.execute(
                 """
-                SELECT invite_id, note, max_uses, used_count, commands_allowed, created_at,
+                SELECT invite_id, note, max_uses, used_count, created_at,
                        expires_at, revoked_at, last_used_at
                 FROM invites
                 WHERE token_hash = ?
@@ -290,18 +283,16 @@ class SiteRegistry:
                     site_id,
                     mqtt_username,
                     credential_version,
-                    commands_allowed,
                     created_at,
                     updated_at,
                     revoked_at,
                     invite_id
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     registration.site_id,
                     registration.mqtt_username,
                     registration.credential_version,
-                    int(registration.commands_allowed),
                     registration.created_at.isoformat(),
                     registration.updated_at.isoformat(),
                     registration.revoked_at.isoformat() if registration.revoked_at else None,
@@ -314,7 +305,7 @@ class SiteRegistry:
         with self._connect() as connection:
             row = connection.execute(
                 """
-                SELECT site_id, mqtt_username, credential_version, commands_allowed, created_at, updated_at, revoked_at, invite_id
+                SELECT site_id, mqtt_username, credential_version, created_at, updated_at, revoked_at, invite_id
                 FROM sites
                 WHERE site_id = ?
                 """,
@@ -326,7 +317,7 @@ class SiteRegistry:
         with self._connect() as connection:
             rows = connection.execute(
                 """
-                SELECT site_id, mqtt_username, credential_version, commands_allowed, created_at, updated_at, revoked_at, invite_id
+                SELECT site_id, mqtt_username, credential_version, created_at, updated_at, revoked_at, invite_id
                 FROM sites
                 ORDER BY site_id ASC
                 """
@@ -388,7 +379,6 @@ class SiteRegistry:
             "note": row["note"],
             "max_uses": row["max_uses"],
             "used_count": row["used_count"],
-            "commands_allowed": bool(row["commands_allowed"]),
             "created_at": row["created_at"],
             "expires_at": row["expires_at"],
             "revoked_at": row["revoked_at"],
@@ -402,7 +392,6 @@ class SiteRegistry:
             "site_id": row["site_id"],
             "mqtt_username": row["mqtt_username"],
             "credential_version": row["credential_version"],
-            "commands_allowed": bool(row["commands_allowed"]),
             "created_at": row["created_at"],
             "updated_at": row["updated_at"],
             "revoked_at": row["revoked_at"],
