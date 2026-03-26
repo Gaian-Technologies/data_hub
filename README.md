@@ -241,3 +241,6 @@ Internal-only:
 - Docker-only traffic between `data_hub`, EMQX, and InfluxDB
 
 Do not publish the EMQX admin API, InfluxDB, or raw FastAPI backend.
+
+To view the EMQX MQTT Dashboard from the local machine: 
+http://127.0.0.1:18083/#/dashboard/overview

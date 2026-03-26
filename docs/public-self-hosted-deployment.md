@@ -48,7 +48,7 @@ Public:
 Internal-only:
 
 - `127.0.0.1:8000`
-- `127.0.0.1:18083`
+- `127.0.0.1:18083` 
 - `127.0.0.1:8086`
 - `DATA_HUB_EMQX_API_URL`
 - all MQTT admin credentials, InfluxDB credentials, and admin bearer tokens
