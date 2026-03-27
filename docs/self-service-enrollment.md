@@ -16,7 +16,7 @@ The portal should:
 1. collect a small access request
 2. verify the user's email address
 3. issue a single-use short-lived `enrollment_token`
-4. show the token to the user and optionally email it too
+4. show the token to the user
 
 The portal should not expose the Hub admin bearer token to the browser.
 
@@ -46,7 +46,7 @@ invite API.
 Recommended shape on the same host:
 
 - `https://hub.<domain>/request-access` for the portal UI
-- `https://hub.<domain>/portal/*` for portal backend endpoints
+- `https://hub.<domain>/verify` for verification and token display
 - `https://hub.<domain>/api/v1/enrollment` remains the Home Assistant
   enrollment API
 
@@ -68,7 +68,6 @@ This keeps the external system simple:
 2. User enters:
    - email
    - optional name
-   - optional country
 3. Portal sends a verification email with a magic link or one-time code.
 4. User verifies the email address.
 5. Portal backend issues an invite through the private admin API with:
@@ -86,7 +85,6 @@ Use these defaults for first rollout:
 - `max_uses=1`
 - `expires_in_hours=1`
 - token shown once in the browser after verification
-- optional email copy of the token
 - remote commands remain unsupported
 
 Suggested invite note format:
@@ -117,20 +115,15 @@ Suggested request record:
 - `request_id`
 - `email`
 - `name`
-- `country`
 - `status`
 - `requested_at`
-- `verified_at`
 - `issued_at`
 - `invite_id`
 
 Suggested statuses:
 
 - `pending_verification`
-- `verified`
 - `token_issued`
-- `expired`
-- `blocked`
 
 ## Operator Policy Options
 
@@ -143,6 +136,9 @@ Recommended default:
 
 - small early rollout: approval queue
 - later broader rollout: automatic issuance with rate limits and abuse controls
+
+The scaffolded service in this workspace implements automatic issuance after
+email verification.
 
 ## What Not To Do
 
@@ -165,6 +161,10 @@ Reason:
 
 For the first implementation, a small FastAPI service on the same EC2 host is
 enough.
+
+The scaffolded implementation lives at:
+
+- [`/ssd2/Gaian/Workspace/enrollment_portal`](/ssd2/Gaian/Workspace/enrollment_portal)
 
 ## Rollout Sequence
 
