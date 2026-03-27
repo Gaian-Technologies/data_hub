@@ -23,9 +23,14 @@ This means the supported system has two public network surfaces and one internal
 - `mqtt.<domain>:8883` for MQTT over TLS
 - InfluxDB kept private and internal-only
 
-## Supported Deployment Shape
+## Supported Deployment Targets
 
-The repo is now optimized for the public self-hosted workflow:
+The repo now supports two deployment targets for the same application architecture:
+
+- primary production target: one hardened AWS EC2 host
+- secondary target: local self-hosted deployment for development, lab use, or non-production self-hosting
+
+Both targets keep the same runtime shape:
 
 - host-level Nginx publishes `https://hub.<domain>`
 - EMQX publishes `mqtt.<domain>:8883` directly
@@ -35,9 +40,10 @@ The repo is now optimized for the public self-hosted workflow:
 
 Use these runbooks:
 
-- [`docs/public-self-hosted-deployment.md`](/ssd2/Gaian/Workspace/data_hub/docs/public-self-hosted-deployment.md)
-- [`docs/host-nginx-certbot-route53.md`](/ssd2/Gaian/Workspace/data_hub/docs/host-nginx-certbot-route53.md)
-- [`docs/influxdb-bootstrap.md`](/ssd2/Gaian/Workspace/data_hub/docs/influxdb-bootstrap.md)
+- primary AWS target: [`docs/aws-ec2-primary-deployment.md`](/ssd2/Gaian/Workspace/data_hub/docs/aws-ec2-primary-deployment.md)
+- secondary local target: [`docs/public-self-hosted-deployment.md`](/ssd2/Gaian/Workspace/data_hub/docs/public-self-hosted-deployment.md)
+- local host TLS path: [`docs/host-nginx-certbot-route53.md`](/ssd2/Gaian/Workspace/data_hub/docs/host-nginx-certbot-route53.md)
+- InfluxDB bootstrap: [`docs/influxdb-bootstrap.md`](/ssd2/Gaian/Workspace/data_hub/docs/influxdb-bootstrap.md)
 
 ## Canonical Environment File
 

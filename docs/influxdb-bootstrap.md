@@ -20,6 +20,9 @@ Keep it internal-only:
 - the host only publishes InfluxDB on `127.0.0.1:8086`
 - do not expose `8086` through Nginx, router port forwarding, or public firewall rules
 
+On AWS EC2, this same persistence stays inside the instance EBS-backed Docker volumes.
+Snapshots of that EBS storage are the backup boundary for the first cloud deployment target.
+
 ## Supported Environment Variables
 
 Canonical app settings:

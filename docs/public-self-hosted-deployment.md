@@ -1,6 +1,9 @@
 # Public Self-Hosted Deployment
 
-This guide documents the supported deployment shape for `data_hub` when you want to expose the stack from a local machine on public DNS.
+This guide documents the supported secondary deployment target for `data_hub` when you want to expose the stack from a local machine on public DNS.
+Use it for development, lab use, or non-production self-hosting.
+
+For the primary production target, use [`docs/aws-ec2-primary-deployment.md`](/ssd2/Gaian/Workspace/data_hub/docs/aws-ec2-primary-deployment.md).
 
 Example public names:
 

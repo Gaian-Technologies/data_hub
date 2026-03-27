@@ -1,9 +1,10 @@
 # Host Nginx + Certbot + Route 53 Runbook
 
-This runbook is the reproducible host-side path for the supported public self-hosted deployment.
+This runbook is the reproducible host-side path for the supported secondary local self-hosted deployment.
 It assumes a fresh Ubuntu host that will run the `data_hub` Docker Compose stack locally.
 
 Use it alongside [`docs/public-self-hosted-deployment.md`](/ssd2/Gaian/Workspace/data_hub/docs/public-self-hosted-deployment.md).
+For the primary production target on AWS, use [`docs/aws-ec2-primary-deployment.md`](/ssd2/Gaian/Workspace/data_hub/docs/aws-ec2-primary-deployment.md).
 
 ## Why This Host Architecture Exists
 
