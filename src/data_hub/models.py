@@ -83,6 +83,7 @@ class ReportedState(BaseModel):
 
     message_schema: Literal[REPORTED_SCHEMA] = _schema_field(REPORTED_SCHEMA)
     site_id: str
+    country: str | None = None
     connected: bool
     selected_entities: list[str]
     telemetry_enabled: bool
