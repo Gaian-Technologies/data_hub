@@ -44,6 +44,7 @@ Use these runbooks:
 - secondary local target: [`docs/public-self-hosted-deployment.md`](/ssd2/Gaian/Workspace/data_hub/docs/public-self-hosted-deployment.md)
 - local host TLS path: [`docs/host-nginx-certbot-route53.md`](/ssd2/Gaian/Workspace/data_hub/docs/host-nginx-certbot-route53.md)
 - InfluxDB bootstrap: [`docs/influxdb-bootstrap.md`](/ssd2/Gaian/Workspace/data_hub/docs/influxdb-bootstrap.md)
+- self-service token distribution design: [`docs/self-service-enrollment.md`](/ssd2/Gaian/Workspace/data_hub/docs/self-service-enrollment.md)
 
 ## Canonical Environment File
 
@@ -169,6 +170,8 @@ curl -sS -X POST http://127.0.0.1:8000/api/v1/admin/invites \
 ```
 
 The response includes `enrollment_token`. That is the value Home Assistant uses during managed setup.
+
+For the recommended self-service token distribution design, see [`docs/self-service-enrollment.md`](/ssd2/Gaian/Workspace/data_hub/docs/self-service-enrollment.md).
 
 Invite request fields:
 
