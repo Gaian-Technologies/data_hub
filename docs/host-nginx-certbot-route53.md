@@ -107,7 +107,9 @@ A working minimal policy is:
 }
 ```
 
-Store the access key on the host in the default shared-credentials location:
+Store the access key on the host in the shared AWS credentials file.
+Use a dedicated named profile so this does not interfere with other AWS work on
+the same machine:
 
 ```bash
 mkdir -p ~/.aws
@@ -118,7 +120,7 @@ nano ~/.aws/credentials
 Use standard INI format:
 
 ```ini
-[default]
+[certbot-route53]
 aws_access_key_id = REPLACE_WITH_YOUR_ACCESS_KEY_ID
 aws_secret_access_key = REPLACE_WITH_YOUR_SECRET_ACCESS_KEY
 ```
@@ -129,10 +131,13 @@ Lock the file down:
 chmod 600 ~/.aws/credentials
 ```
 
-The supported invocation pattern is to run Certbot with `sudo` while explicitly pointing it at the operator credential file:
+The supported invocation pattern is to run Certbot with `sudo` while explicitly
+pointing it at the operator credential file and profile:
 
 ```bash
-sudo AWS_SHARED_CREDENTIALS_FILE=/home/<user>/.aws/credentials   /opt/certbot-route53/bin/certbot certonly --dns-route53 -d hub.<domain> --dry-run
+sudo AWS_SHARED_CREDENTIALS_FILE=/home/<user>/.aws/credentials \
+  AWS_PROFILE=certbot-route53 \
+  /opt/certbot-route53/bin/certbot certonly --dns-route53 -d hub.<domain> --dry-run
 ```
 
 ## 4. Issue The Real Certificates
@@ -140,13 +145,17 @@ sudo AWS_SHARED_CREDENTIALS_FILE=/home/<user>/.aws/credentials   /opt/certbot-ro
 Issue the Hub API certificate:
 
 ```bash
-sudo AWS_SHARED_CREDENTIALS_FILE=/home/<user>/.aws/credentials   /opt/certbot-route53/bin/certbot certonly --dns-route53 -d hub.<domain>
+sudo AWS_SHARED_CREDENTIALS_FILE=/home/<user>/.aws/credentials \
+  AWS_PROFILE=certbot-route53 \
+  /opt/certbot-route53/bin/certbot certonly --dns-route53 -d hub.<domain>
 ```
 
 Issue the MQTT broker certificate:
 
 ```bash
-sudo AWS_SHARED_CREDENTIALS_FILE=/home/<user>/.aws/credentials   /opt/certbot-route53/bin/certbot certonly --dns-route53 -d mqtt.<domain>
+sudo AWS_SHARED_CREDENTIALS_FILE=/home/<user>/.aws/credentials \
+  AWS_PROFILE=certbot-route53 \
+  /opt/certbot-route53/bin/certbot certonly --dns-route53 -d mqtt.<domain>
 ```
 
 The Hub certificate will live under:
@@ -209,7 +218,9 @@ sudo chmod 0755 /etc/letsencrypt/renewal-hooks/deploy/data_hub_public_tls.sh
 Dry-run renewal:
 
 ```bash
-sudo AWS_SHARED_CREDENTIALS_FILE=/home/<user>/.aws/credentials   /opt/certbot-route53/bin/certbot renew --dry-run
+sudo AWS_SHARED_CREDENTIALS_FILE=/home/<user>/.aws/credentials \
+  AWS_PROFILE=certbot-route53 \
+  /opt/certbot-route53/bin/certbot renew --dry-run
 ```
 
 ## 8. Start The Stack
