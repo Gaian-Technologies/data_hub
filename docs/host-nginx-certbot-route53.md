@@ -202,6 +202,15 @@ The validated public portal flow uses:
 
 Keep admin operations private.
 
+The supported Nginx edge limits are:
+
+- `/api/v1/enrollment`: `10r/m`
+- `/request-access`: `20r/m`
+- `/verify`: `30r/m`
+
+These edge limits complement the stricter application-level rate limits inside
+`enrollment_portal`.
+
 ## 6. Install The MQTT Certificate Into The Repo
 
 EMQX reads the broker certificate from the repo-mounted `certs/` directory, not directly from the Certbot live path.

@@ -148,6 +148,11 @@ The validated portal flow uses one Cloudflare Turnstile widget on
 For the exact portal setup and validated browser flow, use
 [`/ssd2/Gaian/Workspace/enrollment_portal/README.md`](/ssd2/Gaian/Workspace/enrollment_portal/README.md).
 
+Keep both layers of request control:
+
+- Nginx edge rate limits on `/api/v1/enrollment`, `/request-access`, and `/verify`
+- application-level rate limits inside `enrollment_portal` per IP and per email
+
 Keep admin operations private over VPN or SSH tunnel.
 
 Host firewall:

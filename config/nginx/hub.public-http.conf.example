@@ -1,3 +1,5 @@
 # Include this file from the top-level nginx `http {}` block.
-# It defines the shared rate-limit zone used by the public Hub vhost.
+# It defines the shared rate-limit zones used by the public Hub vhost.
 limit_req_zone $binary_remote_addr zone=hub_enrollment:10m rate=10r/m;
+limit_req_zone $binary_remote_addr zone=portal_request:10m rate=20r/m;
+limit_req_zone $binary_remote_addr zone=portal_verify:10m rate=30r/m;
