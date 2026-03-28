@@ -68,7 +68,7 @@ This keeps the external system simple:
 2. User enters:
    - email
    - optional name
-3. Portal sends a verification email with a magic link or one-time code.
+3. Portal sends a verification email with a magic link through Amazon SES.
 4. User verifies the email address.
 5. Portal backend issues an invite through the private admin API with:
    - `max_uses=1`
@@ -160,7 +160,8 @@ Reason:
 - security boundaries remain clearer
 
 For the first implementation, a small FastAPI service on the same EC2 host is
-enough.
+enough. The supported production delivery path is Amazon SES using the EC2
+instance role, not a third-party SMTP relay.
 
 The scaffolded implementation lives at:
 
