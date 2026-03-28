@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+import re
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -14,10 +15,27 @@ from .protocol import (
 
 STRICT_MODEL_CONFIG = ConfigDict(extra="forbid")
 PROTOCOL_MODEL_CONFIG = ConfigDict(extra="forbid", populate_by_name=True)
+SITE_METADATA_KEY_PATTERN = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 
 
 def _schema_field(schema_name: str):
     return Field(default=schema_name, alias="schema", serialization_alias="schema")
+
+
+def _normalize_site_metadata(metadata: dict[str, Any]) -> dict[str, str]:
+    normalized: dict[str, str] = {}
+    for raw_key, raw_value in metadata.items():
+        key = str(raw_key).strip().lower()
+        if not key or not SITE_METADATA_KEY_PATTERN.fullmatch(key):
+            raise ValueError("site_metadata keys must be lower_snake_case")
+
+        value = str(raw_value).strip()
+        if not value:
+            continue
+        if len(value) > 256:
+            raise ValueError("site_metadata values must be 256 characters or fewer")
+        normalized[key] = value
+    return normalized
 
 
 class TelemetryRecord(BaseModel):
@@ -83,7 +101,6 @@ class ReportedState(BaseModel):
 
     message_schema: Literal[REPORTED_SCHEMA] = _schema_field(REPORTED_SCHEMA)
     site_id: str
-    country: str | None = None
     connected: bool
     selected_entities: list[str]
     telemetry_enabled: bool
@@ -119,10 +136,16 @@ class SiteRegistration(BaseModel):
     site_id: str
     mqtt_username: str
     credential_version: int = 1
+    site_metadata: dict[str, str] = Field(default_factory=dict)
     created_at: datetime
     updated_at: datetime
     revoked_at: datetime | None = None
     invite_id: str | None = None
+
+    @field_validator("site_metadata")
+    @classmethod
+    def validate_site_metadata(cls, value: dict[str, Any]) -> dict[str, str]:
+        return _normalize_site_metadata(value)
 
 
 class InviteRecord(BaseModel):
@@ -130,6 +153,7 @@ class InviteRecord(BaseModel):
 
     invite_id: str
     note: str = ""
+    site_metadata: dict[str, str] = Field(default_factory=dict)
     max_uses: int | None = None
     used_count: int = 0
     created_at: datetime
@@ -137,11 +161,17 @@ class InviteRecord(BaseModel):
     revoked_at: datetime | None = None
     last_used_at: datetime | None = None
 
+    @field_validator("site_metadata")
+    @classmethod
+    def validate_site_metadata(cls, value: dict[str, Any]) -> dict[str, str]:
+        return _normalize_site_metadata(value)
+
 
 class InviteCreateRequest(BaseModel):
     model_config = STRICT_MODEL_CONFIG
 
     note: str = ""
+    site_metadata: dict[str, str] = Field(default_factory=dict)
     max_uses: int | None = 1
     expires_in_hours: int | None = 168
 
@@ -151,6 +181,11 @@ class InviteCreateRequest(BaseModel):
         if value is not None and value < 1:
             raise ValueError("value must be at least 1")
         return value
+
+    @field_validator("site_metadata")
+    @classmethod
+    def validate_site_metadata(cls, value: dict[str, Any]) -> dict[str, str]:
+        return _normalize_site_metadata(value)
 
 
 class InviteIssueResponse(InviteRecord):

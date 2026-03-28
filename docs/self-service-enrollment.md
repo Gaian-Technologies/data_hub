@@ -15,8 +15,9 @@ The portal should:
 
 1. collect a small access request
 2. verify the user's email address
-3. issue a single-use short-lived `enrollment_token`
-4. show the token to the user
+3. attach optional site metadata once at invite issuance
+4. issue a single-use short-lived `enrollment_token`
+5. show the token to the user
 
 The portal should not expose the Hub admin bearer token to the browser.
 
@@ -72,6 +73,7 @@ This keeps the external system simple:
 4. Portal sends a verification code through Amazon SES.
 5. User enters the verification code in the portal.
 6. Portal backend issues an invite through the private admin API with:
+   - optional `site_metadata`
    - `max_uses=1`
    - short expiry
    - a traceable operator note
@@ -116,6 +118,7 @@ Suggested request record:
 - `request_id`
 - `email`
 - `name`
+- `site_metadata`
 - `status`
 - `requested_at`
 - `issued_at`
@@ -159,6 +162,8 @@ Reason:
 - `data_hub` stays focused on enrollment, broker coordination, and telemetry
 - portal logic stays isolated from core Hub runtime
 - security boundaries remain clearer
+- site metadata can be collected once during portal verification instead of being
+  repeated in MQTT payloads
 
 For the first implementation, a small FastAPI service on the same EC2 host is
 enough. The supported production delivery path is Amazon SES using the EC2

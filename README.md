@@ -178,6 +178,7 @@ For the validated Turnstile + email-code portal setup, see [`/ssd2/Gaian/Workspa
 Invite request fields:
 
 - `note`: free-form operator label for your own tracking. It is not used by Home Assistant.
+- `site_metadata`: optional site-scoped attributes stored once in the Hub registry and copied onto the enrolled site record. Use this for portal-collected metadata such as `country`.
 - `max_uses`: maximum number of successful enrollments this token allows. Default: `1`. Set `null` for no use limit.
 - `expires_in_hours`: how long the token stays valid from the moment it is created. Default: `168` hours (7 days). Set `null` for no expiry.
 

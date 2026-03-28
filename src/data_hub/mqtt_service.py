@@ -211,6 +211,7 @@ class MqttService:
 
             if channel == "reported":
                 payload = json.loads(raw_message)
+                payload.pop("country", None)
                 payload.pop("command_entities", None)
                 payload.pop("commands_enabled", None)
                 reported = ReportedState.model_validate(payload)

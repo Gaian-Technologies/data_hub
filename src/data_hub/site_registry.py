@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import timedelta
+import json
 from pathlib import Path
 import sqlite3
 
@@ -49,6 +50,7 @@ class SiteRegistry:
             invite_id=invite_id,
             enrollment_token=enrollment_token,
             note=request.note.strip(),
+            site_metadata=request.site_metadata,
             max_uses=request.max_uses,
             used_count=0,
             created_at=created_at,
@@ -91,6 +93,7 @@ class SiteRegistry:
         mqtt_username: str,
         credential_version: int,
         invite_id: str | None,
+        site_metadata: dict[str, str],
     ) -> SiteRegistration:
         normalized_site_id = normalize_site_id(site_id)
         now = utcnow()
@@ -98,6 +101,7 @@ class SiteRegistry:
             site_id=normalized_site_id,
             mqtt_username=mqtt_username,
             credential_version=credential_version,
+            site_metadata=site_metadata,
             created_at=now,
             updated_at=now,
             revoked_at=None,
@@ -181,6 +185,7 @@ class SiteRegistry:
                     invite_id TEXT PRIMARY KEY,
                     token_hash TEXT NOT NULL UNIQUE,
                     note TEXT NOT NULL,
+                    site_metadata_json TEXT NOT NULL DEFAULT '{}',
                     max_uses INTEGER,
                     used_count INTEGER NOT NULL DEFAULT 0,
                     created_at TEXT NOT NULL,
@@ -196,6 +201,7 @@ class SiteRegistry:
                     site_id TEXT PRIMARY KEY,
                     mqtt_username TEXT NOT NULL UNIQUE,
                     credential_version INTEGER NOT NULL DEFAULT 1,
+                    site_metadata_json TEXT NOT NULL DEFAULT '{}',
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
                     revoked_at TEXT,
@@ -210,6 +216,18 @@ class SiteRegistry:
             if "credential_version" not in columns:
                 connection.execute(
                     "ALTER TABLE sites ADD COLUMN credential_version INTEGER NOT NULL DEFAULT 1"
+                )
+            if "site_metadata_json" not in columns:
+                connection.execute(
+                    "ALTER TABLE sites ADD COLUMN site_metadata_json TEXT NOT NULL DEFAULT '{}'"
+                )
+            invite_columns = {
+                row[1]
+                for row in connection.execute("PRAGMA table_info(invites)").fetchall()
+            }
+            if "site_metadata_json" not in invite_columns:
+                connection.execute(
+                    "ALTER TABLE invites ADD COLUMN site_metadata_json TEXT NOT NULL DEFAULT '{}'"
                 )
             connection.commit()
 
@@ -228,18 +246,20 @@ class SiteRegistry:
                     invite_id,
                     token_hash,
                     note,
+                    site_metadata_json,
                     max_uses,
                     used_count,
                     created_at,
                     expires_at,
                     revoked_at,
                     last_used_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     invite.invite_id,
                     hash_secret(invite.enrollment_token),
                     invite.note,
+                    json.dumps(invite.site_metadata, sort_keys=True, separators=(",", ":")),
                     invite.max_uses,
                     invite.used_count,
                     invite.created_at.isoformat(),
@@ -254,7 +274,7 @@ class SiteRegistry:
         with self._connect() as connection:
             row = connection.execute(
                 """
-                SELECT invite_id, note, max_uses, used_count, created_at,
+                SELECT invite_id, note, site_metadata_json, max_uses, used_count, created_at,
                        expires_at, revoked_at, last_used_at
                 FROM invites
                 WHERE token_hash = ?
@@ -283,16 +303,18 @@ class SiteRegistry:
                     site_id,
                     mqtt_username,
                     credential_version,
+                    site_metadata_json,
                     created_at,
                     updated_at,
                     revoked_at,
                     invite_id
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     registration.site_id,
                     registration.mqtt_username,
                     registration.credential_version,
+                    json.dumps(registration.site_metadata, sort_keys=True, separators=(",", ":")),
                     registration.created_at.isoformat(),
                     registration.updated_at.isoformat(),
                     registration.revoked_at.isoformat() if registration.revoked_at else None,
@@ -305,7 +327,8 @@ class SiteRegistry:
         with self._connect() as connection:
             row = connection.execute(
                 """
-                SELECT site_id, mqtt_username, credential_version, created_at, updated_at, revoked_at, invite_id
+                SELECT site_id, mqtt_username, credential_version, site_metadata_json,
+                       created_at, updated_at, revoked_at, invite_id
                 FROM sites
                 WHERE site_id = ?
                 """,
@@ -317,7 +340,8 @@ class SiteRegistry:
         with self._connect() as connection:
             rows = connection.execute(
                 """
-                SELECT site_id, mqtt_username, credential_version, created_at, updated_at, revoked_at, invite_id
+                SELECT site_id, mqtt_username, credential_version, site_metadata_json,
+                       created_at, updated_at, revoked_at, invite_id
                 FROM sites
                 ORDER BY site_id ASC
                 """
@@ -377,6 +401,7 @@ class SiteRegistry:
         return {
             "invite_id": row["invite_id"],
             "note": row["note"],
+            "site_metadata": self._decode_site_metadata(row["site_metadata_json"]),
             "max_uses": row["max_uses"],
             "used_count": row["used_count"],
             "created_at": row["created_at"],
@@ -392,8 +417,20 @@ class SiteRegistry:
             "site_id": row["site_id"],
             "mqtt_username": row["mqtt_username"],
             "credential_version": row["credential_version"],
+            "site_metadata": self._decode_site_metadata(row["site_metadata_json"]),
             "created_at": row["created_at"],
             "updated_at": row["updated_at"],
             "revoked_at": row["revoked_at"],
             "invite_id": row["invite_id"],
         }
+
+    def _decode_site_metadata(self, raw_value: str | None) -> dict[str, str]:
+        if not raw_value:
+            return {}
+        try:
+            decoded = json.loads(raw_value)
+        except json.JSONDecodeError:
+            return {}
+        if not isinstance(decoded, dict):
+            return {}
+        return {str(key): str(value) for key, value in decoded.items()}
