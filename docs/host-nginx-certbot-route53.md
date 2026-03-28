@@ -184,10 +184,21 @@ sudo nginx -t
 sudo systemctl reload nginx
 ```
 
-The public vhost exposes only:
+The base public vhost exposes:
 
 - `GET /health`
 - `POST /api/v1/enrollment`
+
+If you also run [`enrollment_portal`](/ssd2/Gaian/Workspace/enrollment_portal/README.md) on the same host, use the same Hub vhost to expose:
+
+- `GET/POST /request-access`
+- `GET/POST /verify`
+- `GET /static/*`
+
+The validated public portal flow uses:
+
+- one Cloudflare Turnstile widget on `hub.<domain>`
+- Amazon SES for verification-code email delivery
 
 Keep admin operations private.
 

@@ -137,6 +137,17 @@ Expose only:
 - `GET /health`
 - `POST /api/v1/enrollment`
 
+If you also run the self-service enrollment portal on the same host, expose:
+
+- `GET/POST /request-access`
+- `GET/POST /verify`
+- `GET /static/*`
+
+The validated portal flow uses one Cloudflare Turnstile widget on
+`hub.<domain>`, then email verification codes through Amazon SES.
+For the exact portal setup and validated browser flow, use
+[`/ssd2/Gaian/Workspace/enrollment_portal/README.md`](/ssd2/Gaian/Workspace/enrollment_portal/README.md).
+
 Keep admin operations private over VPN or SSH tunnel.
 
 Host firewall:

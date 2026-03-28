@@ -68,14 +68,15 @@ This keeps the external system simple:
 2. User enters:
    - email
    - optional name
-3. Portal sends a verification email with a magic link through Amazon SES.
-4. User verifies the email address.
-5. Portal backend issues an invite through the private admin API with:
+3. Portal completes human verification with Turnstile.
+4. Portal sends a verification code through Amazon SES.
+5. User enters the verification code in the portal.
+6. Portal backend issues an invite through the private admin API with:
    - `max_uses=1`
    - short expiry
    - a traceable operator note
-6. Portal shows the `enrollment_token`.
-7. User pastes the token into `ha_telemetry`.
+7. Portal shows the `enrollment_token`.
+8. User pastes the token into `ha_telemetry`.
 
 ## Portal Defaults
 
@@ -100,7 +101,7 @@ Minimum controls for a public portal:
 
 - email verification before token issuance
 - rate limiting per IP and per email
-- CAPTCHA or Turnstile on request submission
+- Cloudflare Turnstile on request submission with server-side verification
 - short token expiry
 - single-use tokens
 - structured audit logging
@@ -138,7 +139,7 @@ Recommended default:
 - later broader rollout: automatic issuance with rate limits and abuse controls
 
 The scaffolded service in this workspace implements automatic issuance after
-email verification.
+email verification code entry and Turnstile verification.
 
 ## What Not To Do
 
@@ -166,6 +167,11 @@ instance role, not a third-party SMTP relay.
 The scaffolded implementation lives at:
 
 - [`/ssd2/Gaian/Workspace/enrollment_portal`](/ssd2/Gaian/Workspace/enrollment_portal)
+
+For the exact validated Turnstile widget setup, portal environment values, and
+browser flow, use:
+
+- [`/ssd2/Gaian/Workspace/enrollment_portal/README.md`](/ssd2/Gaian/Workspace/enrollment_portal/README.md)
 
 ## Rollout Sequence
 
