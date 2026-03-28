@@ -165,6 +165,12 @@ Reason:
 - site metadata can be collected once during portal verification instead of being
   repeated in MQTT payloads
 
+The supported portal implementation can also attach a country-specific optional
+electricity site reference and store it generically as:
+
+- `site_reference_scheme`
+- `site_reference_value`
+
 For the first implementation, a small FastAPI service on the same EC2 host is
 enough. The supported production delivery path is Amazon SES using the EC2
 instance role, not a third-party SMTP relay.
