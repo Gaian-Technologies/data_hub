@@ -46,9 +46,9 @@ invite API.
 
 Recommended shape on the same host:
 
-- `https://hub.<domain>/request-access` for the portal UI
-- `https://hub.<domain>/verify` for verification and token display
-- `https://hub.<domain>/api/v1/enrollment` remains the Home Assistant
+- `https://example.com/enroll` for the portal UI
+- `https://example.com/enroll/verify` for verification and token display
+- `https://example.com/api/v1/enrollment` remains the Home Assistant
   enrollment API
 
 Keep the `data_hub` admin invite API private and local-only:
@@ -58,7 +58,7 @@ Keep the `data_hub` admin invite API private and local-only:
 
 This keeps the external system simple:
 
-- one public Hub domain
+- one public apex domain
 - one public MQTT broker domain
 - no public admin API
 - no user passwords

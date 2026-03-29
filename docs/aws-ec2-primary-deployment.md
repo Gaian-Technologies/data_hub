@@ -1,32 +1,38 @@
 # AWS EC2 Primary Deployment
 
-This guide documents the primary production deployment target for `data_hub`.
-It keeps the current application architecture intact and moves the existing stack onto one hardened AWS EC2 host.
+This guide documents the supported primary production deployment target for the
+system on AWS.
+
+The first AWS production target keeps the application architecture intact and
+moves the existing stack onto one hardened EC2 host.
 
 ## Supported Architecture
+
+The supported public shape is:
+
+- `https://example.com` for the landing page, quick setup page, enrollment
+  portal, Home Assistant enrollment API, and health check
+- `mqtt.example.com:8883` for MQTT over TLS
+
+The supported internal-only shape is:
+
+- `127.0.0.1:8000` for `data_hub`
+- `127.0.0.1:8100` for `enrollment_portal`
+- `127.0.0.1:18083` for the EMQX dashboard and management API
+- `127.0.0.1:8086` for InfluxDB
 
 The first AWS production target is intentionally simple:
 
 - one Ubuntu EC2 instance
-- host Nginx on `443` for `https://hub.<domain>`
-- EMQX direct on `8883` for `mqtt.<domain>`
-- `data_hub`, EMQX, and InfluxDB run as the existing Docker Compose stack
+- one host Nginx instance on `443`
+- `data_hub`, `enrollment_portal`, EMQX, and InfluxDB running locally on that
+  host
+- static website files served directly by the host Nginx instance
 - no ALB, NLB, ECS, clustered EMQX, or database redesign in this step
-
-This means the public network surfaces stay:
-
-- `https://hub.<domain>`
-- `mqtt.<domain>:8883`
-
-And the internal-only surfaces stay:
-
-- `127.0.0.1:8000`
-- `127.0.0.1:18083`
-- `127.0.0.1:8086`
 
 ## AWS Resources
 
-Create these resources:
+Provision these AWS resources:
 
 - one VPC with internet connectivity
 - one public subnet for the EC2 instance
@@ -34,20 +40,27 @@ Create these resources:
 - one Elastic IP attached to that instance
 - one Security Group for the instance
 - one IAM role attached to the instance
+- one encrypted EBS root volume
+- one separate encrypted gp3 EBS data volume for Docker persistence
 - two Route 53 `A` records:
-  - `hub.<domain>` -> Elastic IP
-  - `mqtt.<domain>` -> Elastic IP
+  - `example.com` -> Elastic IP
+  - `mqtt.example.com` -> Elastic IP
 
-For the first production target, do not add ALB, NLB, ECS, or RDS-style replacements.
+The recommended way to provision this is the Python CDK project in
+[`/ssd2/Gaian/Workspace/infra/aws_cdk`](/ssd2/Gaian/Workspace/infra/aws_cdk).
 
 ## Instance IAM Role
 
 Attach an instance role with:
 
 - `AmazonSSMManagedInstanceCore`
-- `CloudWatchAgentServerPolicy` only if you want host metrics or logs in CloudWatch
+- `CloudWatchAgentServerPolicy` only if you want host metrics or logs in
+  CloudWatch
+- the SES send policy created by
+  [`EnrollmentPortalEmailStack`](/ssd2/Gaian/Workspace/infra/aws_cdk/stacks/enrollment_portal_email_stack.py)
+  so the portal can send verification emails through SES
 
-Add an inline Route 53 policy for Certbot DNS-01 validation:
+Add a Route 53 policy for Certbot DNS-01 validation:
 
 ```json
 {
@@ -72,8 +85,8 @@ Add an inline Route 53 policy for Certbot DNS-01 validation:
 }
 ```
 
-Use the instance role for Certbot on EC2.
-Do not put long-lived AWS access keys in `~/.aws/credentials` on this host unless you are using this doc as a fallback outside AWS.
+Use the instance role for Certbot and SES.
+Do not store long-lived AWS access keys on the production EC2 host.
 
 ## Security Group
 
@@ -86,6 +99,7 @@ Do not allow inbound:
 
 - `22/tcp`
 - `8000/tcp`
+- `8100/tcp`
 - `18083/tcp`
 - `8086/tcp`
 
@@ -101,35 +115,36 @@ aws ssm start-session --target <instance-id>
 
 On the EC2 host:
 
-1. Install Docker and Docker Compose support.
-2. Install Nginx, Python, and the Certbot virtualenv tooling:
+1. Install Docker, the Docker Compose plugin, Nginx, Python, and git:
 
    ```bash
    sudo apt update
-   sudo apt install -y docker.io docker-compose-plugin nginx python3 python3-venv
+   sudo apt install -y docker.io docker-compose-plugin nginx python3 python3-venv git
    sudo systemctl enable --now docker nginx
-   sudo usermod -aG docker "$USER"
    ```
 
-3. Clone `data_hub` to the canonical host path:
+2. Create the canonical service directories:
 
    ```bash
    sudo mkdir -p /srv
    sudo chown "$USER":"$USER" /srv
    cd /srv
-   git clone <repo-url> data_hub
-   cd /srv/data_hub
+   git clone <data_hub_repo_url> data_hub
+   git clone <enrollment_portal_repo_url> enrollment_portal
+   git clone <telemetry_website_repo_url> telemetry_website
    ```
 
-4. Create `.env` from [`.env.example`](/ssd2/Gaian/Workspace/data_hub/.env.example):
+3. Create the environment files:
 
    ```bash
-   cp .env.example .env
+   cp /srv/data_hub/.env.example /srv/data_hub/.env
+   cp /srv/enrollment_portal/.env.example /srv/enrollment_portal/.env
    ```
 
-5. Fill at least:
-   - `DATA_HUB_PUBLIC_API_URL=https://hub.<domain>`
-   - `DATA_HUB_MQTT_HOST=mqtt.<domain>`
+4. Fill `/srv/data_hub/.env` at least with:
+
+   - `DATA_HUB_PUBLIC_API_URL=https://example.com`
+   - `DATA_HUB_MQTT_HOST=mqtt.example.com`
    - `DATA_HUB_ADMIN_TOKEN`
    - `DATA_HUB_SITE_CREDENTIAL_SECRET`
    - `DATA_HUB_MQTT_PASSWORD`
@@ -138,13 +153,26 @@ On the EC2 host:
    - `DATA_HUB_INFLUX_TOKEN`
    - `DATA_HUB_INFLUX_ADMIN_PASSWORD`
 
+5. Fill `/srv/enrollment_portal/.env` at least with:
+
+   - `ENROLLMENT_PORTAL_PUBLIC_BASE_URL=https://example.com`
+   - `ENROLLMENT_PORTAL_HUB_ADMIN_API_URL=http://127.0.0.1:8000/api/v1/admin/invites`
+   - `ENROLLMENT_PORTAL_HUB_ADMIN_TOKEN`
+   - `AWS_REGION`
+   - `ENROLLMENT_PORTAL_SES_FROM_EMAIL`
+   - `ENROLLMENT_PORTAL_SES_CONFIGURATION_SET`
+   - `ENROLLMENT_PORTAL_TURNSTILE_SITE_KEY`
+   - `ENROLLMENT_PORTAL_TURNSTILE_SECRET_KEY`
+   - `ENROLLMENT_PORTAL_SITE_METADATA_FIELDS`
+
 Keep `DATA_HUB_SITE_CREDENTIAL_SECRET` stable once sites are enrolled.
 
 ## Public TLS On EC2
 
-Use the same host-level Nginx + Certbot Route 53 model as the current stack.
+Use the same host-level Nginx + Certbot Route 53 model as the local self-hosted
+stack.
 
-Install Certbot in a dedicated virtualenv:
+Install Certbot in a dedicated virtual environment:
 
 ```bash
 sudo mkdir -p /opt/certbot-route53
@@ -154,16 +182,16 @@ python3 -m venv /opt/certbot-route53
 /opt/certbot-route53/bin/pip install certbot certbot-dns-route53
 ```
 
-Issue the Hub certificate:
+Issue the apex-domain certificate:
 
 ```bash
-sudo /opt/certbot-route53/bin/certbot certonly --dns-route53 -d hub.<domain>
+sudo /opt/certbot-route53/bin/certbot certonly --dns-route53 -d example.com
 ```
 
 Issue the MQTT certificate:
 
 ```bash
-sudo /opt/certbot-route53/bin/certbot certonly --dns-route53 -d mqtt.<domain>
+sudo /opt/certbot-route53/bin/certbot certonly --dns-route53 -d mqtt.example.com
 ```
 
 Install the repo Nginx templates:
@@ -173,8 +201,16 @@ Install the repo Nginx templates:
 
 Point them at:
 
-- `/etc/letsencrypt/live/hub.<domain>/fullchain.pem`
-- `/etc/letsencrypt/live/hub.<domain>/privkey.pem`
+- `/etc/letsencrypt/live/example.com/fullchain.pem`
+- `/etc/letsencrypt/live/example.com/privkey.pem`
+
+The supported public Nginx shape is:
+
+- serve `/` and `/quicksetup` from `/srv/telemetry_website/src`
+- proxy `/enroll`, `/enroll/verify`, and `/enroll/static/*` to
+  `127.0.0.1:8100`
+- proxy `/api/v1/enrollment` and `/health` to `127.0.0.1:8000`
+- return `404` for public access to admin APIs
 
 Then validate and reload Nginx:
 
@@ -186,7 +222,7 @@ sudo systemctl reload nginx
 Install the broker certificate into the repo-mounted EMQX path:
 
 ```bash
-sudo /srv/data_hub/scripts/reload_public_tls.sh /etc/letsencrypt/live/mqtt.<domain>
+sudo /srv/data_hub/scripts/reload_public_tls.sh /etc/letsencrypt/live/mqtt.example.com
 ```
 
 Create a Certbot deploy hook for automatic MQTT certificate rotation:
@@ -195,7 +231,7 @@ Create a Certbot deploy hook for automatic MQTT certificate rotation:
 sudo tee /etc/letsencrypt/renewal-hooks/deploy/data_hub_public_tls.sh >/dev/null <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-/srv/data_hub/scripts/reload_public_tls.sh /etc/letsencrypt/live/mqtt.<domain>
+/srv/data_hub/scripts/reload_public_tls.sh /etc/letsencrypt/live/mqtt.example.com
 EOF
 sudo chmod 0755 /etc/letsencrypt/renewal-hooks/deploy/data_hub_public_tls.sh
 sudo /opt/certbot-route53/bin/certbot renew --dry-run
@@ -203,8 +239,17 @@ sudo /opt/certbot-route53/bin/certbot renew --dry-run
 
 ## Start The Stack
 
+Start the Hub stack:
+
 ```bash
 cd /srv/data_hub
+docker compose up -d --build
+```
+
+Start the portal:
+
+```bash
+cd /srv/enrollment_portal
 docker compose up -d --build
 ```
 
@@ -212,21 +257,29 @@ Verify local health on the instance:
 
 ```bash
 curl -sS http://127.0.0.1:8000/health
+curl -sS http://127.0.0.1:8100/health
 ```
 
-Verify public health externally:
+Verify public surfaces externally:
 
 ```bash
-curl -fsS https://hub.<domain>/health
-openssl s_client -connect mqtt.<domain>:8883 -servername mqtt.<domain> </dev/null
+curl -fsS https://example.com/health
+curl -fsS https://example.com/quicksetup
+openssl s_client -connect mqtt.example.com:8883 -servername mqtt.example.com </dev/null
 ```
 
-Then complete one real Home Assistant managed enrollment.
+Then complete one real Home Assistant managed enrollment using:
+
+- Hub API URL: `https://example.com`
+- enrollment token issued from `https://example.com/enroll`
 
 ## Persistence And Backups
 
-For this first AWS target, keep the current Docker volume model unchanged.
-That means the persistence boundary is the EC2 instance EBS storage that backs:
+Keep the current Docker named-volume model unchanged.
+The persistence boundary is the dedicated encrypted EBS data volume backing the
+Docker data root.
+
+That means the persistent runtime data includes:
 
 - `data-hub-data`
 - `emqx-data`
@@ -234,23 +287,26 @@ That means the persistence boundary is the EC2 instance EBS storage that backs:
 
 Expectations:
 
-- use encrypted EBS storage
-- snapshots are not automatic unless you configure them
+- keep Docker's data root on the dedicated encrypted EBS volume
+- use snapshots as the first backup boundary
 - configure daily snapshots with AWS Backup or Data Lifecycle Manager
-- rehearse restoring the instance and its volumes before treating the deployment as production
+- rehearse restoring the instance and data volume before treating the
+  deployment as production
 
-For this first step, do not redesign the storage layer.
-Keep InfluxDB on the EC2 host and use snapshots as the backup boundary.
+For this first AWS target, do not redesign the storage layer.
+Keep InfluxDB on the EC2 host and use EBS snapshots as the backup boundary.
 
 ## Validation Checklist
 
 Confirm all of the following:
 
-- `https://hub.<domain>/health` succeeds with a valid certificate
-- `mqtt.<domain>:8883` succeeds with TLS hostname verification
+- `https://example.com/health` succeeds with a valid certificate
+- `https://example.com/quicksetup` serves the website
+- `https://example.com/enroll` serves the portal
+- `mqtt.example.com:8883` succeeds with TLS hostname verification
 - Home Assistant managed enrollment succeeds
 - telemetry persists in InfluxDB
-- `8000`, `18083`, and `8086` are not publicly reachable
+- `8000`, `8100`, `18083`, and `8086` are not publicly reachable
 - no public SSH access exists
 - operator access works through SSM
 - certificate renewal and the MQTT deploy hook work
@@ -258,5 +314,10 @@ Confirm all of the following:
 
 ## Relationship To Local Self-Hosting
 
-AWS EC2 is the primary production target.
-The local self-hosted deployment remains supported as a secondary path for development, lab use, or non-production self-hosting.
+The local self-hosted runbooks remain supported as the secondary deployment
+target for lab use and non-production self-hosting.
+
+The AWS EC2 target is the primary production path because it keeps the same
+application shape while giving you stronger host isolation, SSM-only operator
+access, encrypted EBS persistence, and clean reproducible infrastructure through
+CDK.

@@ -19,8 +19,8 @@ The supported workflow is the production workflow validated in this repo:
 
 This means the supported system has two public network surfaces and one internal data store:
 
-- `https://hub.<domain>` for enrollment and health
-- `mqtt.<domain>:8883` for MQTT over TLS
+- `https://example.com` for the website, quick setup page, enrollment portal, enrollment API, and health
+- `mqtt.example.com:8883` for MQTT over TLS
 - InfluxDB kept private and internal-only
 
 ## Supported Deployment Targets
@@ -32,9 +32,10 @@ The repo now supports two deployment targets for the same application architectu
 
 Both targets keep the same runtime shape:
 
-- host-level Nginx publishes `https://hub.<domain>`
-- EMQX publishes `mqtt.<domain>:8883` directly
+- host-level Nginx publishes `https://example.com`
+- EMQX publishes `mqtt.example.com:8883` directly
 - `data_hub` API stays on `127.0.0.1:8000`
+- `enrollment_portal` stays on `127.0.0.1:8100`
 - EMQX admin stays on `127.0.0.1:18083`
 - InfluxDB stays on `127.0.0.1:8086`
 
@@ -46,6 +47,7 @@ Use these runbooks:
 - InfluxDB bootstrap: [`docs/influxdb-bootstrap.md`](/ssd2/Gaian/Workspace/data_hub/docs/influxdb-bootstrap.md)
 - self-service token distribution design: [`docs/self-service-enrollment.md`](/ssd2/Gaian/Workspace/data_hub/docs/self-service-enrollment.md)
 - self-service portal implementation: [`/ssd2/Gaian/Workspace/enrollment_portal/README.md`](/ssd2/Gaian/Workspace/enrollment_portal/README.md)
+- public website implementation: [`/ssd2/Gaian/Workspace/telemetry_website/README.md`](/ssd2/Gaian/Workspace/telemetry_website/README.md)
 
 ## Canonical Environment File
 
@@ -198,7 +200,7 @@ Invite response fields:
 
 Home Assistant needs only:
 
-- Hub API URL: `https://hub.<domain>`
+- Hub API URL: `https://example.com`
 - Enrollment token: the `enrollment_token` returned by the invite API
 
 The hub returns the MQTT host, port, topic prefix, username, and password automatically.
@@ -238,12 +240,13 @@ If those values were wrong when the volume was first created, reset only the Inf
 
 Publicly reachable:
 
-- `443/tcp` to Nginx for `hub.<domain>`
-- `8883/tcp` to EMQX for `mqtt.<domain>`
+- `443/tcp` to Nginx for `example.com`
+- `8883/tcp` to EMQX for `mqtt.example.com`
 
 Internal-only:
 
 - `127.0.0.1:8000`
+- `127.0.0.1:8100`
 - `127.0.0.1:18083`
 - `127.0.0.1:8086`
 - Docker-only traffic between `data_hub`, EMQX, and InfluxDB
