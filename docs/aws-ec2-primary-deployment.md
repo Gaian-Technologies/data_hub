@@ -119,7 +119,7 @@ On the EC2 host:
 
    ```bash
    sudo apt update
-   sudo apt install -y docker.io docker-compose-plugin nginx python3 python3-venv git
+   sudo apt install -y docker.io docker-compose-v2 nginx python3 python3-venv git
    sudo systemctl enable --now docker nginx
    ```
 
