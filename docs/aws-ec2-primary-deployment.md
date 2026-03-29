@@ -49,6 +49,12 @@ Provision these AWS resources:
 The recommended way to provision this is the Python CDK project in
 [`/ssd2/Gaian/Workspace/infra/aws_cdk`](/ssd2/Gaian/Workspace/infra/aws_cdk).
 
+After the first host rollout, the supported update workflow is the deploy script
+set in [`/ssd2/Gaian/Workspace/infra`](/ssd2/Gaian/Workspace/infra). Those
+scripts publish versioned artifacts to the deploy bucket, tell the host to
+install them through SSM, restart the affected service, and run the local health
+checks.
+
 ## Instance IAM Role
 
 Attach an instance role with:
@@ -120,6 +126,10 @@ On the EC2 host:
    ```bash
    sudo apt update
    sudo apt install -y docker.io docker-compose-v2 nginx python3 python3-venv git
+   sudo python3 -m venv /opt/awscli
+   sudo /opt/awscli/bin/pip install --upgrade pip
+   sudo /opt/awscli/bin/pip install awscli
+   sudo ln -sf /opt/awscli/bin/aws /usr/local/bin/aws
    sudo systemctl enable --now docker nginx
    ```
 
@@ -259,6 +269,29 @@ Verify local health on the instance:
 curl -sS http://127.0.0.1:8000/health
 curl -sS http://127.0.0.1:8100/health
 ```
+
+## Updating The Running Host
+
+Use the scripts in [`/ssd2/Gaian/Workspace/infra`](/ssd2/Gaian/Workspace/infra)
+for post-bootstrap updates.
+
+Code change:
+
+```bash
+bash /ssd2/Gaian/Workspace/infra/scripts/deploy_ec2_service.sh data_hub
+bash /ssd2/Gaian/Workspace/infra/scripts/deploy_ec2_service.sh enrollment_portal
+bash /ssd2/Gaian/Workspace/infra/scripts/deploy_ec2_service.sh telemetry_website
+```
+
+Env-only change:
+
+```bash
+bash /ssd2/Gaian/Workspace/infra/scripts/sync_ec2_env.sh data_hub
+bash /ssd2/Gaian/Workspace/infra/scripts/sync_ec2_env.sh enrollment_portal
+```
+
+The authoritative usage guide for those scripts is
+[`/ssd2/Gaian/Workspace/infra/README.md`](/ssd2/Gaian/Workspace/infra/README.md).
 
 Verify public surfaces externally:
 
