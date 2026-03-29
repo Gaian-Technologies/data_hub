@@ -290,6 +290,10 @@ bash /ssd2/Gaian/Workspace/infra/scripts/sync_ec2_env.sh data_hub
 bash /ssd2/Gaian/Workspace/infra/scripts/sync_ec2_env.sh enrollment_portal
 ```
 
+If the production env files are not the same as your local workspace `.env`
+files, use the script `--env-file` option and keep separate operator-managed
+production env files.
+
 The authoritative usage guide for those scripts is
 [`/ssd2/Gaian/Workspace/infra/README.md`](/ssd2/Gaian/Workspace/infra/README.md).
 
