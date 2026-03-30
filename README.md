@@ -19,25 +19,35 @@ The supported workflow is the production workflow validated in this repo:
 
 This means the supported system has two public network surfaces and one internal data store:
 
-- `https://hub.<domain>` for enrollment and health
-- `mqtt.<domain>:8883` for MQTT over TLS
+- `https://example.com` for the website, quick setup page, enrollment portal, enrollment API, and health
+- `mqtt.example.com:8883` for MQTT over TLS
 - InfluxDB kept private and internal-only
 
-## Supported Deployment Shape
+## Supported Deployment Targets
 
-The repo is now optimized for the public self-hosted workflow:
+The repo now supports two deployment targets for the same application architecture:
 
-- host-level Nginx publishes `https://hub.<domain>`
-- EMQX publishes `mqtt.<domain>:8883` directly
+- primary production target: one hardened AWS EC2 host
+- secondary target: local self-hosted deployment for development, lab use, or non-production self-hosting
+
+Both targets keep the same runtime shape:
+
+- host-level Nginx publishes `https://example.com`
+- EMQX publishes `mqtt.example.com:8883` directly
 - `data_hub` API stays on `127.0.0.1:8000`
+- `enrollment_portal` stays on `127.0.0.1:8100`
 - EMQX admin stays on `127.0.0.1:18083`
 - InfluxDB stays on `127.0.0.1:8086`
 
 Use these runbooks:
 
-- [`docs/public-self-hosted-deployment.md`](/ssd2/Gaian/Workspace/data_hub/docs/public-self-hosted-deployment.md)
-- [`docs/host-nginx-certbot-route53.md`](/ssd2/Gaian/Workspace/data_hub/docs/host-nginx-certbot-route53.md)
-- [`docs/influxdb-bootstrap.md`](/ssd2/Gaian/Workspace/data_hub/docs/influxdb-bootstrap.md)
+- primary AWS target: [`docs/aws-ec2-primary-deployment.md`](/ssd2/Gaian/Workspace/data_hub/docs/aws-ec2-primary-deployment.md)
+- secondary local target: [`docs/public-self-hosted-deployment.md`](/ssd2/Gaian/Workspace/data_hub/docs/public-self-hosted-deployment.md)
+- local host TLS path: [`docs/host-nginx-certbot-route53.md`](/ssd2/Gaian/Workspace/data_hub/docs/host-nginx-certbot-route53.md)
+- InfluxDB bootstrap: [`docs/influxdb-bootstrap.md`](/ssd2/Gaian/Workspace/data_hub/docs/influxdb-bootstrap.md)
+- self-service token distribution design: [`docs/self-service-enrollment.md`](/ssd2/Gaian/Workspace/data_hub/docs/self-service-enrollment.md)
+- self-service portal implementation: [`/ssd2/Gaian/Workspace/enrollment_portal/README.md`](/ssd2/Gaian/Workspace/enrollment_portal/README.md)
+- public website implementation: [`/ssd2/Gaian/Workspace/telemetry_website/README.md`](/ssd2/Gaian/Workspace/telemetry_website/README.md)
 
 ## Canonical Environment File
 
@@ -164,9 +174,13 @@ curl -sS -X POST http://127.0.0.1:8000/api/v1/admin/invites \
 
 The response includes `enrollment_token`. That is the value Home Assistant uses during managed setup.
 
+For the recommended self-service token distribution design, see [`docs/self-service-enrollment.md`](/ssd2/Gaian/Workspace/data_hub/docs/self-service-enrollment.md).
+For the validated Turnstile + email-code portal setup, see [`/ssd2/Gaian/Workspace/enrollment_portal/README.md`](/ssd2/Gaian/Workspace/enrollment_portal/README.md).
+
 Invite request fields:
 
 - `note`: free-form operator label for your own tracking. It is not used by Home Assistant.
+- `site_metadata`: optional site-scoped attributes stored once in the Hub registry and copied onto the enrolled site record. Use this for portal-collected metadata such as `country`, `site_reference_scheme`, and `site_reference_value`.
 - `max_uses`: maximum number of successful enrollments this token allows. Default: `1`. Set `null` for no use limit.
 - `expires_in_hours`: how long the token stays valid from the moment it is created. Default: `168` hours (7 days). Set `null` for no expiry.
 
@@ -186,7 +200,7 @@ Invite response fields:
 
 Home Assistant needs only:
 
-- Hub API URL: `https://hub.<domain>`
+- Hub API URL: `https://example.com`
 - Enrollment token: the `enrollment_token` returned by the invite API
 
 The hub returns the MQTT host, port, topic prefix, username, and password automatically.
@@ -226,12 +240,13 @@ If those values were wrong when the volume was first created, reset only the Inf
 
 Publicly reachable:
 
-- `443/tcp` to Nginx for `hub.<domain>`
-- `8883/tcp` to EMQX for `mqtt.<domain>`
+- `443/tcp` to Nginx for `example.com`
+- `8883/tcp` to EMQX for `mqtt.example.com`
 
 Internal-only:
 
 - `127.0.0.1:8000`
+- `127.0.0.1:8100`
 - `127.0.0.1:18083`
 - `127.0.0.1:8086`
 - Docker-only traffic between `data_hub`, EMQX, and InfluxDB

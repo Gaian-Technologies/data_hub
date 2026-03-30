@@ -96,6 +96,7 @@ class HubRuntime:
                 mqtt_username=site_id,
                 credential_version=credential_version,
                 invite_id=invite.invite_id,
+                site_metadata=invite.site_metadata,
             )
         except Exception:
             await self.emqx_admin.delete_user(site_id)

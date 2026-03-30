@@ -1,9 +1,12 @@
 # Host Nginx + Certbot + Route 53 Runbook
 
-This runbook is the reproducible host-side path for the supported public self-hosted deployment.
-It assumes a fresh Ubuntu host that will run the `data_hub` Docker Compose stack locally.
+This runbook is the reproducible host-side path for the supported secondary
+local self-hosted deployment.
+It assumes a fresh Ubuntu host that will run the supported public stack
+locally.
 
 Use it alongside [`docs/public-self-hosted-deployment.md`](/ssd2/Gaian/Workspace/data_hub/docs/public-self-hosted-deployment.md).
+For the primary production target on AWS, use [`docs/aws-ec2-primary-deployment.md`](/ssd2/Gaian/Workspace/data_hub/docs/aws-ec2-primary-deployment.md).
 
 ## Why This Host Architecture Exists
 
@@ -14,11 +17,11 @@ The supported system exposes two different public protocols:
 
 This leads to a clean split of responsibility on the host:
 
-- Nginx publishes `https://hub.<domain>` and proxies only the public Hub API paths to `127.0.0.1:8000`
+- Nginx publishes `https://example.com`, serves the static website, and proxies only the public portal and Hub API paths to `127.0.0.1`
 - Certbot obtains and renews the public certificates
 - the Route 53 DNS plugin lets Certbot complete ACME DNS-01 validation without opening port `80`
 - Route 53 provides the public DNS records that point at the local machine
-- EMQX terminates MQTT TLS directly on `mqtt.<domain>:8883`
+- EMQX terminates MQTT TLS directly on `mqtt.example.com:8883`
 
 This shape keeps the public surfaces minimal, and leaves the EMQX admin API and InfluxDB private.
 
@@ -50,8 +53,8 @@ Verify the dedicated binary:
 
 In Route 53, create two `A` records that point to the same public IPv4:
 
-- `hub.<domain>`
-- `mqtt.<domain>`
+- `example.com`
+- `mqtt.example.com`
 
 Use a low TTL such as `300` during the initial test phase.
 Do not publish `AAAA` records yet unless IPv6 is fully configured.
@@ -64,8 +67,8 @@ cp .env.example .env
 
 Fill at least these values before starting the stack:
 
-- `DATA_HUB_PUBLIC_API_URL=https://hub.<domain>`
-- `DATA_HUB_MQTT_HOST=mqtt.<domain>`
+- `DATA_HUB_PUBLIC_API_URL=https://example.com`
+- `DATA_HUB_MQTT_HOST=mqtt.example.com`
 - `DATA_HUB_ADMIN_TOKEN`
 - `DATA_HUB_SITE_CREDENTIAL_SECRET`
 - `DATA_HUB_MQTT_PASSWORD`
@@ -77,6 +80,14 @@ Fill at least these values before starting the stack:
 Keep `DATA_HUB_SITE_CREDENTIAL_SECRET` stable once real sites are enrolled. Changing it invalidates existing site MQTT passwords.
 
 EMQX reads the broker certificate from the repo-mounted `certs/` directory.
+
+For the supported public host shape, also clone:
+
+- [`/ssd2/Gaian/Workspace/enrollment_portal`](/ssd2/Gaian/Workspace/enrollment_portal) to `/srv/enrollment_portal`
+- [`/ssd2/Gaian/Workspace/telemetry_website`](/ssd2/Gaian/Workspace/telemetry_website) to `/srv/telemetry_website`
+
+The host Nginx vhost serves static website files from `/srv/telemetry_website/src`
+and proxies the portal on `127.0.0.1:8100`.
 
 ## 3. Create AWS Credentials For Certbot Route 53
 
@@ -106,7 +117,9 @@ A working minimal policy is:
 }
 ```
 
-Store the access key on the host in the default shared-credentials location:
+Store the access key on the host in the shared AWS credentials file.
+Use a dedicated named profile so this does not interfere with other AWS work on
+the same machine:
 
 ```bash
 mkdir -p ~/.aws
@@ -117,7 +130,7 @@ nano ~/.aws/credentials
 Use standard INI format:
 
 ```ini
-[default]
+[certbot-route53]
 aws_access_key_id = REPLACE_WITH_YOUR_ACCESS_KEY_ID
 aws_secret_access_key = REPLACE_WITH_YOUR_SECRET_ACCESS_KEY
 ```
@@ -128,10 +141,13 @@ Lock the file down:
 chmod 600 ~/.aws/credentials
 ```
 
-The supported invocation pattern is to run Certbot with `sudo` while explicitly pointing it at the operator credential file:
+The supported invocation pattern is to run Certbot with `sudo` while explicitly
+pointing it at the operator credential file and profile:
 
 ```bash
-sudo AWS_SHARED_CREDENTIALS_FILE=/home/<user>/.aws/credentials   /opt/certbot-route53/bin/certbot certonly --dns-route53 -d hub.<domain> --dry-run
+sudo AWS_SHARED_CREDENTIALS_FILE=/home/<user>/.aws/credentials \
+  AWS_PROFILE=certbot-route53 \
+  /opt/certbot-route53/bin/certbot certonly --dns-route53 -d example.com --dry-run
 ```
 
 ## 4. Issue The Real Certificates
@@ -139,24 +155,28 @@ sudo AWS_SHARED_CREDENTIALS_FILE=/home/<user>/.aws/credentials   /opt/certbot-ro
 Issue the Hub API certificate:
 
 ```bash
-sudo AWS_SHARED_CREDENTIALS_FILE=/home/<user>/.aws/credentials   /opt/certbot-route53/bin/certbot certonly --dns-route53 -d hub.<domain>
+sudo AWS_SHARED_CREDENTIALS_FILE=/home/<user>/.aws/credentials \
+  AWS_PROFILE=certbot-route53 \
+  /opt/certbot-route53/bin/certbot certonly --dns-route53 -d example.com
 ```
 
 Issue the MQTT broker certificate:
 
 ```bash
-sudo AWS_SHARED_CREDENTIALS_FILE=/home/<user>/.aws/credentials   /opt/certbot-route53/bin/certbot certonly --dns-route53 -d mqtt.<domain>
+sudo AWS_SHARED_CREDENTIALS_FILE=/home/<user>/.aws/credentials \
+  AWS_PROFILE=certbot-route53 \
+  /opt/certbot-route53/bin/certbot certonly --dns-route53 -d mqtt.example.com
 ```
 
-The Hub certificate will live under:
+The apex-domain certificate will live under:
 
-- `/etc/letsencrypt/live/hub.<domain>/fullchain.pem`
-- `/etc/letsencrypt/live/hub.<domain>/privkey.pem`
+- `/etc/letsencrypt/live/example.com/fullchain.pem`
+- `/etc/letsencrypt/live/example.com/privkey.pem`
 
 The MQTT certificate will live under:
 
-- `/etc/letsencrypt/live/mqtt.<domain>/fullchain.pem`
-- `/etc/letsencrypt/live/mqtt.<domain>/privkey.pem`
+- `/etc/letsencrypt/live/mqtt.example.com/fullchain.pem`
+- `/etc/letsencrypt/live/mqtt.example.com/privkey.pem`
 
 ## 5. Install The Nginx Hub Vhost
 
@@ -165,7 +185,9 @@ This repo provides two Nginx templates:
 - [`config/nginx/hub.public-http.conf.example`](/ssd2/Gaian/Workspace/data_hub/config/nginx/hub.public-http.conf.example)
 - [`config/nginx/hub.public.conf.example`](/ssd2/Gaian/Workspace/data_hub/config/nginx/hub.public.conf.example)
 
-Install them on the host, replace `hub.example.com` with your real hostname, and point the TLS files at `/etc/letsencrypt/live/hub.<domain>/`.
+Install them on the host, replace `example.com` with your real apex domain,
+point the TLS files at `/etc/letsencrypt/live/example.com/`, and keep the
+website root on `/srv/telemetry_website/src`.
 
 Then validate and reload:
 
@@ -174,12 +196,31 @@ sudo nginx -t
 sudo systemctl reload nginx
 ```
 
-The public vhost exposes only:
+The supported public vhost exposes:
 
+- `GET /`
+- `GET /quicksetup`
 - `GET /health`
 - `POST /api/v1/enrollment`
+- `GET/POST /enroll`
+- `GET/POST /enroll/verify`
+- `GET /enroll/static/*`
+
+The validated public portal flow uses:
+
+- one Cloudflare Turnstile widget on `example.com`
+- Amazon SES for verification-code email delivery
 
 Keep admin operations private.
+
+The supported Nginx edge limits are:
+
+- `/api/v1/enrollment`: `10r/m`
+- `/enroll`: `20r/m`
+- `/enroll/verify`: `30r/m`
+
+These edge limits complement the stricter application-level rate limits inside
+`enrollment_portal`.
 
 ## 6. Install The MQTT Certificate Into The Repo
 
@@ -187,7 +228,7 @@ EMQX reads the broker certificate from the repo-mounted `certs/` directory, not 
 Use the helper script:
 
 ```bash
-sudo /ssd2/Gaian/Workspace/data_hub/scripts/reload_public_tls.sh /etc/letsencrypt/live/mqtt.<domain>
+sudo /ssd2/Gaian/Workspace/data_hub/scripts/reload_public_tls.sh /etc/letsencrypt/live/mqtt.example.com
 ```
 
 That copies the broker certificate into the repo, reloads Nginx, and restarts EMQX.
@@ -200,7 +241,7 @@ Create a deploy hook so broker certificate rotation stays automatic:
 sudo tee /etc/letsencrypt/renewal-hooks/deploy/data_hub_public_tls.sh >/dev/null <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-/ssd2/Gaian/Workspace/data_hub/scripts/reload_public_tls.sh /etc/letsencrypt/live/mqtt.<domain>
+/ssd2/Gaian/Workspace/data_hub/scripts/reload_public_tls.sh /etc/letsencrypt/live/mqtt.example.com
 EOF
 sudo chmod 0755 /etc/letsencrypt/renewal-hooks/deploy/data_hub_public_tls.sh
 ```
@@ -208,12 +249,22 @@ sudo chmod 0755 /etc/letsencrypt/renewal-hooks/deploy/data_hub_public_tls.sh
 Dry-run renewal:
 
 ```bash
-sudo AWS_SHARED_CREDENTIALS_FILE=/home/<user>/.aws/credentials   /opt/certbot-route53/bin/certbot renew --dry-run
+sudo AWS_SHARED_CREDENTIALS_FILE=/home/<user>/.aws/credentials \
+  AWS_PROFILE=certbot-route53 \
+  /opt/certbot-route53/bin/certbot renew --dry-run
 ```
 
 ## 8. Start The Stack
 
 ```bash
+cd /srv/data_hub
+docker compose up -d --build
+```
+
+Start the portal:
+
+```bash
+cd /srv/enrollment_portal
 docker compose up -d --build
 ```
 
@@ -221,6 +272,7 @@ Local health check:
 
 ```bash
 curl -sS http://127.0.0.1:8000/health
+curl -sS http://127.0.0.1:8100/health
 ```
 
 ## 9. Firewall And Router Exposure
@@ -245,11 +297,11 @@ Do not forward `8000`, `18083`, or `8086`.
 From an external network, confirm:
 
 ```bash
-curl -fsS https://hub.<domain>/health
-openssl s_client -connect mqtt.<domain>:8883 -servername mqtt.<domain> </dev/null
+curl -fsS https://example.com/health
+openssl s_client -connect mqtt.example.com:8883 -servername mqtt.example.com </dev/null
 ```
 
 Then complete one real Home Assistant managed enrollment with:
 
-- Hub API URL: `https://hub.<domain>`
+- Hub API URL: `https://example.com`
 - Enrollment token issued from the local admin invite API
