@@ -122,6 +122,6 @@ server {
     }
 
     location / {
-        return 404;
+        try_files $uri $uri.html =404;
     }
 }
