@@ -1,10 +1,21 @@
 # data_hub
 
-`data_hub` is the hosted side of the system. It runs three services as one stack:
+`data_hub` is the server-side hub for the open-source Home Assistant telemetry
+stack in this workspace. It is the service Home Assistant enrolls against and
+the service that brokers telemetry into MQTT and InfluxDB.
+
+It runs three services as one stack:
 
 - a FastAPI service for enrollment, policy, and site administration
 - EMQX as the public MQTT broker
 - InfluxDB as the private time-series database for telemetry history
+
+If you are discovering the stack from this repo first, the other main pieces
+are:
+
+- [`ha_telemetry`](/ssd2/Gaian/Workspace/ha_telemetry): the generic Home Assistant custom integration
+- [`enrollment_portal`](/ssd2/Gaian/Workspace/enrollment_portal): the optional public email-verification and token-distribution service
+- [`telemetry_website`](/ssd2/Gaian/Workspace/telemetry_website): the generic public landing page and quick-setup site
 
 ## Supported Architecture
 
@@ -47,7 +58,7 @@ Use these runbooks:
 - InfluxDB bootstrap: [`docs/influxdb-bootstrap.md`](/ssd2/Gaian/Workspace/data_hub/docs/influxdb-bootstrap.md)
 - self-service token distribution design: [`docs/self-service-enrollment.md`](/ssd2/Gaian/Workspace/data_hub/docs/self-service-enrollment.md)
 - self-service portal implementation: [`/ssd2/Gaian/Workspace/enrollment_portal/README.md`](/ssd2/Gaian/Workspace/enrollment_portal/README.md)
-- public website implementation: [`/ssd2/Gaian/Workspace/telemetry_website/README.md`](/ssd2/Gaian/Workspace/telemetry_website/README.md)
+- generic public website implementation: [`/ssd2/Gaian/Workspace/telemetry_website/README.md`](/ssd2/Gaian/Workspace/telemetry_website/README.md)
 
 ## Canonical Environment File
 
