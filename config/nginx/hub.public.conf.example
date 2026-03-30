@@ -111,13 +111,13 @@ server {
         deny all;
     }
 
-    location ~* \.(?:css|js|mjs|json|png|jpg|jpeg|gif|svg|webp|ico)$ {
-        try_files $uri =404;
-    }
-
     location ~* \.mjs$ {
         types { application/javascript mjs; }
         default_type application/javascript;
+        try_files $uri =404;
+    }
+
+    location ~* \.(?:css|js|json|png|jpg|jpeg|gif|svg|webp|ico)$ {
         try_files $uri =404;
     }
 
