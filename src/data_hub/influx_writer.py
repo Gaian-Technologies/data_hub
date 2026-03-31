@@ -102,6 +102,7 @@ class InfluxWriter:
                 "device_class",
                 "state_class",
                 "gaian_signal_role",
+                "gaian_power_sign_convention",
             ):
                 field_value = item.attributes.get(field_name)
                 if isinstance(field_value, (str, int, float, bool)):
