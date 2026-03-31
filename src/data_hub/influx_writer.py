@@ -96,7 +96,13 @@ class InfluxWriter:
             if numeric_value is not None:
                 point.field("state_numeric", numeric_value)
 
-            for field_name in ("friendly_name", "unit_of_measurement", "device_class", "state_class"):
+            for field_name in (
+                "friendly_name",
+                "unit_of_measurement",
+                "device_class",
+                "state_class",
+                "gaian_signal_role",
+            ):
                 field_value = item.attributes.get(field_name)
                 if isinstance(field_value, (str, int, float, bool)):
                     point.field(field_name, field_value)
