@@ -1,6 +1,6 @@
 services:
   emqx:
-    image: emqx/emqx:5.8
+    image: docker.io/emqx/emqx:5.8
     restart: unless-stopped
     env_file:
       - .env
@@ -22,7 +22,7 @@ services:
       - emqx-data:/opt/emqx/data
 
   influxdb:
-    image: influxdb:2.7
+    image: docker.io/influxdb:2.7
     restart: unless-stopped
     env_file:
       - .env
