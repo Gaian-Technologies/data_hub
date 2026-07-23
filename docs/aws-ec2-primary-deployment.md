@@ -182,7 +182,8 @@ Keep `DATA_HUB_SITE_CREDENTIAL_SECRET` stable once sites are enrolled.
 Use the same host-level Nginx + Certbot Route 53 model as the local self-hosted
 stack.
 
-Install Certbot in a dedicated virtual environment:
+The CDK-provisioned host installs Certbot in a dedicated virtual environment.
+For a manually provisioned or older host, create or update that environment:
 
 ```bash
 sudo mkdir -p /opt/certbot-route53
@@ -246,6 +247,46 @@ EOF
 sudo chmod 0755 /etc/letsencrypt/renewal-hooks/deploy/data_hub_public_tls.sh
 sudo /opt/certbot-route53/bin/certbot renew --dry-run
 ```
+
+Install a persistent systemd service and timer. The timer runs twice daily,
+adds a randomized delay to avoid synchronized renewal traffic, and catches up
+after downtime:
+
+```bash
+sudo tee /etc/systemd/system/certbot-renew.service >/dev/null <<'EOF'
+[Unit]
+Description=Renew Let's Encrypt certificates with Certbot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/certbot-route53/bin/certbot renew --quiet --no-random-sleep-on-renew
+EOF
+
+sudo tee /etc/systemd/system/certbot-renew.timer >/dev/null <<'EOF'
+[Unit]
+Description=Run Certbot certificate renewal twice daily
+
+[Timer]
+OnCalendar=*-*-* 00,12:00:00
+RandomizedDelaySec=3600
+Persistent=true
+Unit=certbot-renew.service
+
+[Install]
+WantedBy=timers.target
+EOF
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now certbot-renew.timer
+sudo systemctl start certbot-renew.service
+sudo systemctl list-timers certbot-renew.timer --all
+```
+
+The one-off service start should exit successfully. After certificates become
+eligible for renewal, the deploy hook reloads Nginx and rotates the certificate
+copied into the EMQX bind mount.
 
 ## Start The Stack
 
